@@ -32,6 +32,7 @@ export class Supervisor {
       .prepare(
         `SELECT t.*, p.name AS project_name, (SELECT count(*) FROM executions e WHERE e.task_id = t.id) AS attempts,
          (SELECT c.problem FROM combined_work c WHERE c.task_id = t.id AND c.removed_at IS NULL) AS apart,
+         (SELECT c.conflict FROM combined_work c WHERE c.task_id = t.id AND c.removed_at IS NULL) AS conflict,
          EXISTS (SELECT 1 FROM combined_work c WHERE c.task_id = t.id AND c.removed_at IS NULL AND c.problem IS NULL) AS combined,
          (SELECT r.result FROM reviews r WHERE r.task_id = t.id AND r.created_at >= coalesce((SELECT max(e.created_at) FROM executions e WHERE e.task_id = t.id), '') ORDER BY r.number DESC LIMIT 1) AS review
          FROM tasks t JOIN projects p ON p.id = t.project_id
@@ -42,7 +43,7 @@ export class Supervisor {
       .all(projectId ?? null) as Row[];
     for (const t of tasks) {
       const base = { projectId: t.project_id as string, projectName: t.project_name as string, taskId: t.id as string, taskNumber: t.number as number, executionId: null, title: t.title as string, since: t.updated_at as string };
-      if (t.apart && (t.status === 'In Review' || t.status === 'Testing')) found.push({ kind: 'review', ...base, reason: `Son travail n’est pas réuni aux autres. ${t.apart}`, advice: 'Relis-le. Si tu le refuses, l’agent le refera à partir du travail réuni.' });
+      if (t.apart && (t.status === 'In Review' || t.status === 'Testing')) found.push({ kind: 'review', ...base, reason: `Son travail n’est pas réuni aux autres. ${t.apart}`, advice: t.conflict ? 'Un agent peut réunir les deux : regarde la carte du conflit dans le chat du projet.' : 'Relis-le. Si tu le refuses, l’agent le refera à partir du travail réuni.' });
       else if (t.combined && (t.status === 'In Review' || t.status === 'Testing')) found.push({ kind: 'review', ...base, reason: 'Vérifié et réuni aux autres. Il attend ta décision.', advice: 'Rien ne presse : les tâches suivantes continuent déjà à partir de ce travail.' });
       else if (t.status === 'In Review' || t.status === 'Testing') found.push({ kind: 'review', ...base, reason: t.attempts ? 'Le travail de l’agent attend ta décision.' : 'Cette tâche attend ta décision.', advice: t.attempts ? 'Relis les changements, lance les vérifications, puis décide.' : 'Termine-la avec une preuve, ou remets-la en cours.' });
       else if (t.status === 'Blocked') found.push({ kind: 'blocked', ...base, reason: t.blocked_reason as string, advice: this.afterFailure(t) });

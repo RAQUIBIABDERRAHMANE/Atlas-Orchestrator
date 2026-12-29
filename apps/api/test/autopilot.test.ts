@@ -201,11 +201,11 @@ describe('the combined branch', () => {
     expect(git(p.repo, 'log', '--format=%s', 'main')).toBe('init');
   });
 
-  it('says which files two tasks disagree on, and combines the redone one', async () => {
+  it('says which files two tasks disagree on when no agent could join them, and combines the redone one', async () => {
     const app = await startApp();
-    const p = await plan(app, PASS, [{ title: 'COMMUN un' }, { title: 'COMMUN deux' }, { title: 'Suite', after: [0, 1] }]);
+    const p = await plan(app, PASS, [{ title: 'COMMUN MARQUES un' }, { title: 'COMMUN MARQUES deux' }, { title: 'Suite', after: [0, 1] }]);
     await p.start();
-    const { content } = await p.told('n’ai pas pu la réunir');
+    const { content } = await p.told('je n’ai pas réussi à la réunir');
     expect(content).toContain('commun.txt');
     expect((await p.task(p.ids[2]!)).status).toBe('Todo');
     const { work } = await p.state();

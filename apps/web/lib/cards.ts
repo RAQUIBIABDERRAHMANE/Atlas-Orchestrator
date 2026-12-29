@@ -1,5 +1,5 @@
 import {
-  type Attention, type CommandRequest, type DeskExtras, type DiscoveryItem, type DocumentSummary, type DocumentType, type ExecutionSummary, isActive, isOwnerAnswer, isRunner, type Plan, type Recap, type Run, type RunStatus, type Task,
+  type Attention, type CommandRequest, type ConflictState, type DeskExtras, type DiscoveryItem, type DocumentSummary, type DocumentType, type ExecutionSummary, isActive, isOwnerAnswer, isRunner, type Plan, type Recap, type Run, type RunStatus, type Task,
 } from '@atlas/shared';
 
 export interface DeskState {
@@ -23,6 +23,7 @@ export type Card =
   | { kind: 'documents'; key: string; suggested: DocumentType[] }
   | { kind: 'writing'; key: string; what: DocumentType | 'plan'; run: Run; next: DocumentType[] }
   | { kind: 'execution'; key: string; execution: ExecutionSummary }
+  | { kind: 'conflict'; key: string; conflict: ConflictState; task: Task }
   | { kind: 'questions'; key: string; items: DiscoveryItem[] }
   | { kind: 'items'; key: string; items: DiscoveryItem[] }
   | { kind: 'document'; key: string; type: DocumentType; number: number }
@@ -50,6 +51,8 @@ export function cardsOf({ items, documents, plan, attention, executions, extras,
   if (shown(plan.run)) cards.push({ kind: 'writing', key: 'writing-plan', what: 'plan', run: plan.run, next: [] });
   for (const e of executions) cards.push({ kind: 'execution', key: `execution-${e.id}`, execution: e });
 
+  for (const c of autopilot.conflicts) cards.push({ kind: 'conflict', key: `conflict-${c.taskId}`, conflict: c, task: plan.tasks.find((t) => t.id === c.taskId)! });
+
   const proposed = items.filter((i) => i.status === 'proposed');
   const questions = proposed.filter((i) => i.kind === 'question');
   const facts = proposed.filter((i) => i.kind !== 'question');
@@ -71,6 +74,7 @@ export function cardsOf({ items, documents, plan, attention, executions, extras,
   for (const a of attention) {
     if (a.kind === 'command') continue;
     if (a.executionId && executions.some((e) => e.id === a.executionId)) continue; // its own card says it
+    if (a.kind === 'review' && autopilot.conflicts.some((c) => c.taskId === a.taskId)) continue; // the conflict comes first
     const task = plan.tasks.find((t) => t.id === a.taskId) ?? null;
     if (task && mine.includes(task)) continue;
     cards.push({ kind: 'attention', key: `${a.kind}-${a.taskId ?? a.title}`, attention: a, task });

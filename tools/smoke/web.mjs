@@ -9,6 +9,7 @@ import path from 'node:path';
 import { chromium } from 'playwright-core';
 import '../clean-types.mjs';
 import { chatChecks } from './chat.mjs';
+import { conflictChecks } from './conflict.mjs';
 import { pilotChecks } from './pilot.mjs';
 import { reviewChecks } from './review.mjs';
 import { runtimeChecks } from './runtime.mjs';
@@ -98,7 +99,8 @@ run: try {
   // For working on one part alone.
   const fromChat = () => chatChecks(tools);
   const pilot = () => pilotChecks(tools);
-  const only = { pilot, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
+  const conflict = () => conflictChecks(tools);
+  const only = { pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
   if (only) {
     await only();
     noErrors();
@@ -367,6 +369,8 @@ run: try {
   await runtime();
   await review();
   await fromChat();
+  await pilot();
+  await conflict();
 
   await page.goto(`${base}/conversations`);
   await page.getByRole('textbox', { name: 'Chercher dans les messages' }).fill('sqlite prepare');

@@ -9,7 +9,7 @@ const item = (id: number, kind: DiscoveryItem['kind'], status: DiscoveryItem['st
 const task = (number: number, status: Task['status'], extra: Partial<Task> = {}) => ({ id: `t${number}`, number, status, agent: 'claude', attempts: 0, issues: [], runId: null, deletable: status === 'Backlog', version: 1, ...extra }) as Task;
 const documents = (prd: Partial<DocumentSummary> = {}): DocumentSummary[] => DOCUMENT_TYPES.map((type) => ({ type, latest: null, approvedNumber: null, run: null, outdated: null, ...(type === 'prd' && prd) }));
 const plan = (extra: Partial<Plan> = {}): Plan => ({ milestones: [], epics: [], tasks: [], run: null, proposalBlocker: 'Approuve d’abord le PRD.', proposedChecks: null, ...extra });
-const extras = (extra: Partial<DeskExtras> = {}): DeskExtras => ({ recap: null, batch: null, commands: [], paused: null, autopilot: { on: false, branch: null, work: [], problems: [] }, ...extra });
+const extras = (extra: Partial<DeskExtras> = {}): DeskExtras => ({ recap: null, batch: null, commands: [], paused: null, autopilot: { on: false, branch: null, work: [], conflicts: [], problems: [] }, ...extra });
 const cards = (extra: Partial<DeskState> = {}) => cardsOf({ items: [], documents: documents(), plan: plan(), attention: [], executions: [], extras: extras(), suggestion: null, spokenAt: null, ...extra });
 const kinds = (list: Card[]) => list.map((c) => c.kind);
 const offered = { document: 'prd' as const, at: '2026-01-01T11:00' };
@@ -74,7 +74,7 @@ it('gives each task one card', () => {
 });
 
 const recap = (status: Recap['status']): Recap => ({ id: 1, content: 'x', documents: ['prd', 'architecture'], status, createdAt: '2026-01-01T11:00' });
-const pilot = { on: true, branch: null, work: [], problems: [] };
+const pilot = { on: true, branch: null, work: [], conflicts: [], problems: [] };
 
 it('asks about the recap as a whole, then offers its documents once', () => {
   const items = [item(1, 'decision'), item(2, 'question')];

@@ -664,6 +664,8 @@ export interface ExecutionSummary {
   attempt: number;
   /** Started by Atlas after a technical failure, not by the owner. */
   automatic: boolean;
+  /** Its only job is to join this task's work with what contradicts it. */
+  conflict: boolean;
   agent: Runner;
   modelRequested: string | null;
   effortRequested: string | null;
@@ -743,17 +745,68 @@ export const eventQuerySchema = z.object({
 
 export const autopilotSchema = z.strictObject({ on: z.boolean() });
 /** Work of one task in the combined branch, or why it is not there. */
+/** Two pieces of work that cannot be joined as they are. */
+export interface Conflict {
+  /** Empty for a conflict found before Atlas kept this list. */
+  files: string[];
+  /** Numbers of the tasks on the other side. */
+  others: number[];
+  /** The owner's own commits are on the other side. */
+  owner: boolean;
+}
+/** `whole`: a file without lines to compare, such as an image. `deleted-*`: one side removed it, the other changed it. */
+export interface ConflictFile {
+  path: string;
+  kind: 'text' | 'whole' | 'deleted-ours' | 'deleted-theirs';
+}
+export type ConflictResult = 'solved' | 'question' | 'failed' | 'stopped';
+export interface ConflictState extends Conflict {
+  taskId: string;
+  taskNumber: number;
+  taskTitle: string;
+  /** An agent is on it, or about to be. */
+  solving: boolean;
+  /** How the last try ended. */
+  result: ConflictResult | null;
+  /** The agent's own words: it cannot keep both sides and asks which one matters. */
+  question: string | null;
+  error: string | null;
+  /** To settle it by hand: where, and what to merge there. */
+  copy: { path: string; merge: string | null } | null;
+}
+export interface ConflictSolution {
+  attempt: number;
+  byOwner: boolean;
+  /** The task's work before, what it was joined with, and the result. */
+  ours: string;
+  theirs: string;
+  commit: string;
+  files: (ConflictFile & { kept: 'ours' | 'theirs' | 'both' | 'none' })[];
+}
+export const solveConflictSchema = z.strictObject({
+  version,
+  /** Null: the agent that did the task. */
+  agent: z.enum(['claude', 'codex']).nullable().default(null),
+  instructions: z.string().trim().max(5000).default(''),
+  /** The owner already joined both sides in the copy: Atlas only checks and records it. */
+  mine: z.boolean().default(false),
+});
+export type SolveConflict = z.input<typeof solveConflictSchema>;
+
 export interface CombinedWork {
   taskId: string;
   taskNumber: number;
   commit: string;
   problem: string | null;
+  conflict: Conflict | null;
 }
 export interface AutopilotState {
   on: boolean;
   /** Finished work is gathered here so that the next tasks continue from it. Null until the first one. */
   branch: string | null;
   work: CombinedWork[];
+  /** Conflicts that nobody has solved yet. */
+  conflicts: ConflictState[];
   /** Why something cannot go on by itself now; `taskId` is null when it concerns the whole project. */
   problems: { taskId: string | null; reason: string }[];
 }
@@ -953,6 +1006,8 @@ export interface ReviewState {
   merged: boolean;
   /** Tasks not accepted yet whose work is also in this branch. */
   carries: number[];
+  conflict: ConflictState | null;
+  solution: ConflictSolution | null;
   checks: { name: string; command: string; isolated: boolean; run: CheckRun | null }[];
   checking: boolean;
   /** Why checks cannot start now. */

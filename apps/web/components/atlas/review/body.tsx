@@ -2,6 +2,7 @@
 import type { ChangedFile, ReviewState } from '@atlas/shared';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Conflict, SolutionPanel } from '@/components/atlas/conflict';
 import { Markdown } from '@/components/atlas/markdown';
 import { useProject } from '@/components/atlas/project-context';
 import { ChecksPanel } from '@/components/atlas/review/checks';
@@ -66,7 +67,12 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
       )}
       <div className="flex flex-col gap-6">
         {s.problem && <p role="alert" className="break-words rounded-2xl border border-border-error-default p-4 text-body-regular">{s.problem}</p>}
-        {s.task.status === 'Done' && s.commit && (
+        {s.conflict && (
+          <Panel title="Conflit avec un autre travail">
+            <Conflict conflict={s.conflict} version={s.task.version} pilot={project.autopilot} refresh={reload} />
+          </Panel>
+        )}
+        {s.task.status === 'Done' && s.commit && !s.conflict && (
           <Panel title={s.merged ? 'Travail intégré' : 'Il reste à intégrer ce travail'}>
             <p className="break-words text-body-regular">
               {s.merged ? (
@@ -96,6 +102,7 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
             )}
           </Panel>
         )}
+        {s.solution && <SolutionPanel key={s.solution.commit} taskId={s.task.id} number={s.task.number} solution={s.solution} />}
         {s.commit ? <ChangesPanel key={s.commit} state={s} /> : !s.problem && s.attempts.length > 0 && <Panel title="Changements"><p className="text-body-regular text-text-secondary">L’agent n’a laissé aucun changement enregistré.</p></Panel>}
         <ChecksPanel state={s} projectId={project.id} reload={reload} />
         {s.blocker ? (

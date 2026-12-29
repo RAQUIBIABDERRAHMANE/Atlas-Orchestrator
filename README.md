@@ -70,6 +70,7 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 | 🤖 **Several agents** | Claude Code and Codex, each task in its own Git branch and working copy. Live logs, stop, relaunch, pause. |
 | 🔐 **Command approval** | Allow once, always allow that exact command in the project, or refuse with a note the agent receives. |
 | ✅ **Independent checks** | Your own commands, run on the exact commit under review, isolated by default. |
+| 🧩 **Conflict solving** | When two finished tasks contradict each other, an agent joins them, your checks verify the result, and you see what was kept of each side. It asks you when both goals cannot be kept. |
 | 🔍 **Line-by-line review** | The agent's report, the changes, the checks and the criteria on one page. |
 | 📊 **Metrics and journal** | Every figure shows its formula and its sources. Every action is in a journal that cannot be edited. |
 

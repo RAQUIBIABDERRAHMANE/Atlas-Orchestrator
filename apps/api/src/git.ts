@@ -1,8 +1,8 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
+import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { ChangedFile, Commit, FileChange, FileDiff } from '@atlas/shared';
+import type { ChangedFile, Commit, ConflictFile, FileChange, FileDiff } from '@atlas/shared';
 import { capture, childEnv } from './processes.js';
 import { redact } from './redact.js';
 
@@ -99,6 +99,60 @@ export async function join(place: Place, ours: string, theirs: string, message: 
   await git(place, merge);
   const commit = await git(place, ['commit-tree', tree!, '-p', ours, '-p', theirs, '-F', '-'], { input: message, config: ['user.name=Atlas', 'user.email=atlas@localhost'] });
   return { commit: commit.trim() };
+}
+
+/** Files that contradict each other, without writing anything. */
+export async function contradiction(place: Place, ours: string, theirs: string): Promise<string[]> {
+  if ((await contains(place, ours, theirs)) || (await contains(place, theirs, ours))) return [];
+  return [...new Set(nul(await git(place, ['merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', ours, theirs], { accept: [1] })).slice(1))];
+}
+/** Content and mode of each file in a commit. A missing file has no entry. */
+export async function blobs(place: Place, commit: string, paths: string[]): Promise<Map<string, string>> {
+  const lines = nul(await git(place, ['--literal-pathspecs', 'ls-tree', '-z', '--full-tree', commit, '--', ...paths]));
+  return new Map(lines.map((l) => [l.slice(l.indexOf('\t') + 1), l.slice(0, l.indexOf('\t'))]));
+}
+
+const MARKS = /^(<{7}|\|{7}|>{7})( |\r?$)/m;
+/** Conflict marks left in files. Links are not followed: an agent may have made them. */
+export function marked(root: string, files: string[]): string[] {
+  return files.filter((f) => {
+    const file = path.join(root, f);
+    return lstatSync(file, { throwIfNoEntry: false })?.isFile() && MARKS.test(readFileSync(file, 'utf8'));
+  });
+}
+/** The same, plus a lone separator that neither original version had: some documents contain one. */
+export async function unfinished(place: { gitDir: string; workTree: string }, files: string[], sides: string[]): Promise<string[]> {
+  const line = /^={7}\r?$/m;
+  const left = new Set(marked(place.workTree, files));
+  for (const f of files) {
+    const file = path.join(place.workTree, f);
+    if (left.has(f) || !lstatSync(file, { throwIfNoEntry: false })?.isFile() || !line.test(readFileSync(file, 'utf8'))) continue;
+    const before = await Promise.all(sides.map((c) => git(place, ['cat-file', 'blob', `${c}:${f}`], { accept: [128] })));
+    if (!before.some((text) => line.test(text))) left.add(f);
+  }
+  return [...left];
+}
+/** Which of these names are files of the project. A name without a folder may be in any of them. */
+export async function tracked(place: Place, names: string[]): Promise<string[]> {
+  if (!names.length) return [];
+  const files = nul(await git(place, ['ls-files', '-z'])).map((f) => f.toLowerCase());
+  return names.filter((n) => files.some((f) => f === n || f.endsWith(`/${n}`)));
+}
+export const merging = (gitDir: string) => existsSync(path.join(gitDir, 'MERGE_HEAD'));
+
+/** Starts joining `theirs` in a working copy and leaves the disagreements in its files. No agent's program or Git hook runs. */
+export async function beginMerge(place: { gitDir: string; workTree: string }, theirs: string): Promise<ConflictFile[]> {
+  await git(place, ['merge', '--no-commit', '--no-ff', '--no-verify', '-q', theirs], { accept: [1], timeoutMs: 300_000, config: ['merge.conflictStyle=diff3', 'rerere.enabled=false', 'user.name=Atlas', 'user.email=atlas@localhost'] });
+  if (!merging(place.gitDir) && !(await contains(place, 'HEAD', theirs))) throw new GitProblem('Git n’a pas pu commencer à réunir les deux travaux dans la copie.');
+  const stages = new Map<string, string>();
+  for (const l of nul(await git(place, ['ls-files', '-u', '-z']))) {
+    const file = l.slice(l.indexOf('\t') + 1);
+    stages.set(file, (stages.get(file) ?? '') + l.slice(0, l.indexOf('\t')).split(' ')[2]);
+  }
+  return [...stages].map(([file, s]) => {
+    const kind = !s.includes('3') ? 'deleted-theirs' : !s.includes('2') ? 'deleted-ours' : marked(place.workTree, [file]).length ? 'text' : 'whole';
+    return { path: file, kind };
+  });
 }
 
 /** What an agent has no reason to touch. Compared after each attempt. */

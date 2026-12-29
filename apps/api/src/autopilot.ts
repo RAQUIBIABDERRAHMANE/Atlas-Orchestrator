@@ -1,15 +1,16 @@
 import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type DeskExtras, type AutopilotState, autopilotSchema, type CheckRun, type Execution, isRunner, type Project, type Task } from '@atlas/shared';
+import { type DeskExtras, type AutopilotState, autopilotSchema, type CheckRun, type Conflict, type Execution, isRunner, type Project, type Task } from '@atlas/shared';
 import { Agents } from './agents.js';
 import { Checks } from './checks.js';
 import { Chat } from './chat.js';
-import { Combined, type Piece } from './combined.js';
+import { Combined, type Piece, sidesOf } from './combined.js';
 import { Commands } from './commands.js';
+import { Conflicts } from './conflicts.js';
 import { Database } from './database.js';
 import { Documents } from './documents.js';
 import { Executions } from './executions.js';
-import { GitProblem, SETTINGS_CHANGED } from './git.js';
+import { GitProblem, SETTINGS_CHANGED, tracked } from './git.js';
 import { ZodPipe } from './http.js';
 import { Live } from './live.js';
 import { Planning } from './planning.js';
@@ -21,6 +22,10 @@ const RETRY_MS = 60_000;
 /** A check cut by a restart runs again, but not for ever. */
 const MAX_BATCHES = 3;
 const REPORT = 1500;
+/** Attempts that Atlas starts by itself on one conflict, however often the work around it moves. */
+const MAX_SOLVES = 5;
+/** A file named in a task: something with a dot and a short ending, with or without folders. */
+const FILE = /(?:[\w@.-]+[\\/])*[\w@-][\w@.-]*\.[a-z][a-z0-9]{0,5}\b/gi;
 const name = (t: Pick<Task, 'number' | 'title'>) => `**T-${t.number} ${t.title}**`;
 const refs = (tasks: Pick<Task, 'number'>[]) => tasks.map((t) => `T-${t.number}`).join(', ');
 
@@ -45,6 +50,7 @@ export class Autopilot implements OnModuleDestroy {
     @Inject(Checks) private readonly checks: Checks,
     @Inject(Combined) private readonly combined: Combined,
     @Inject(Agents) private readonly agents: Agents,
+    @Inject(Conflicts) private readonly conflicts: Conflicts,
     @Inject(Slots) slots: Slots,
     @Inject(Live) private readonly pages: Live,
   ) {
@@ -75,6 +81,7 @@ export class Autopilot implements OnModuleDestroy {
     return {
       on: autopilot, branch: this.combined.of(projectId)?.branch ?? null,
       work: this.combined.pieces(projectId).map(({ createdAt: _, ...p }) => p),
+      conflicts: this.conflicts.list(projectId, this.planning.tasks(projectId)),
       problems: autopilot ? [...this.problems.values()].filter((p) => p.projectId === projectId).map(({ taskId, reason }) => ({ taskId, reason })) : [],
     };
   }
@@ -95,7 +102,7 @@ export class Autopilot implements OnModuleDestroy {
   private async turn() {
     this.again = false;
     for (const project of this.projects.list()) {
-      if (!project.autopilot || project.status === 'Archived') continue;
+      if (project.status === 'Archived' || (!project.autopilot && !this.conflicts.lately(project.id).size)) continue;
       if (this.problems.get(project.id) && this.problems.get(project.id)!.until > Date.now()) continue;
       try {
         await this.step(project);
@@ -120,12 +127,14 @@ export class Autopilot implements OnModuleDestroy {
 
   private async step(project: Project) {
     if (project.repositoryState !== 'git') throw new GitProblem('Le dossier du projet n’est pas un dépôt Git. Indique-le dans les réglages du projet.');
-    await this.takeOut(project);
+    // The owner leads: Atlas only finishes the conflicts it was asked to solve.
+    const only = project.autopilot ? null : this.conflicts.lately(project.id);
+    if (!only) await this.takeOut(project);
     for (const task of this.planning.tasks(project.id)) {
       if (!this.open) return;
-      if (task.attempts) await this.follow(project, task);
+      if (task.attempts && (!only || only.has(task.id))) await this.follow(project, task);
     }
-    if (!this.paused(project.id)) await this.launch(project);
+    if (!only && !this.paused(project.id)) await this.launch(project);
   }
 
   paused = (projectId: string): DeskExtras['paused'] => {
@@ -156,11 +165,18 @@ export class Autopilot implements OnModuleDestroy {
     const last = this.last(task.id)!;
     if (!last.ended_at) return;
     const piece = this.combined.pieces(project.id).find((p) => p.taskId === task.id);
+    const merge = this.conflicts.of(last.id as string);
+    // Nothing is gathered in this project: the checks are still worth running.
+    const alone = !project.autopilot && !this.combined.of(project.id);
+    if (merge && merge.result !== 'solved' && ['In Review', 'Testing', 'Done'].includes(task.status)) return this.unsolved(project, task, piece, merge.ours);
     if (task.status === 'Done') {
+      if (alone) return;
       const review = this.decision(task.id);
       const commit = review?.result === 'Approved' ? (review.commit_hash as string | null) : null;
       if (!commit) return;
       const problem = this.toCombine(project.id, piece, commit) ? await this.combine(project, task, commit) : piece!.problem;
+      const conflict = problem && this.conflictOf(project.id, task.id);
+      if (conflict) return this.solve(project, task, conflict);
       if (problem) this.say(project.id, `apart:${task.id}:${commit}`, `${name(task)} est acceptée, mais son travail n’est pas réuni aux autres. ${problem} Les tâches qui en dépendent attendent.`);
       return;
     }
@@ -171,9 +187,10 @@ export class Autopilot implements OnModuleDestroy {
     // Decided on this very attempt already, or moved by hand.
     if (e.status !== 'Completed') return this.tell(project, task, e, `s’est terminée de façon incertaine. ${e.error ?? ''} Relis-la avant de continuer.`);
     const commit = e.headAfter;
-    if (!commit || !e.files.length) return this.tell(project, task, e, `est terminée, mais elle n’apporte aucun changement enregistré. ${e.notices.join(' ')} Relis-la et décide.`);
+    if (!commit || (!e.files.length && !merge)) return this.tell(project, task, e, `est terminée, mais elle n’apporte aucun changement enregistré. ${e.notices.join(' ')} Relis-la et décide.`);
     if (e.notices.some((n) => n.includes(SETTINGS_CHANGED))) return this.tell(project, task, e, 'est terminée, mais les réglages Git du dépôt ont changé pendant ce temps. Vérifie-les, puis relis ce travail : je ne le réunis pas sans toi.');
     if (piece?.commit === commit && !this.toCombine(project.id, piece, commit)) return this.told(project, task, e, piece.problem);
+    if (!project.checks.length && merge) return this.tell(project, task, e, `ne contredit plus les autres travaux : ${this.by(merge.executionId)} les deux. Ce projet n’a aucune vérification automatique : relis ce qui a été gardé, puis accepte-la pour que je la réunisse au reste.`);
     if (!project.checks.length) return this.tell(project, task, e, 'est terminée. Ce projet n’a aucune vérification automatique : les tâches suivantes attendent que tu acceptes ce travail.');
     if (this.checks.active(task.id)) return;
 
@@ -181,7 +198,7 @@ export class Autopilot implements OnModuleDestroy {
     const failed = runs.filter((r): r is CheckRun => r?.status === 'Failed' || r?.status === 'Timed Out');
     const names = failed.map((r) => `« ${r.name} »`).join(', ');
     if (failed.length) {
-      const again = this.db.sql.prepare("SELECT 1 FROM executions WHERE task_id = ?1 AND cause = 'checks' AND attempt > (SELECT max(attempt) FROM executions WHERE task_id = ?1 AND automatic = 0)").get(task.id);
+      const again = this.db.sql.prepare("SELECT 1 FROM executions WHERE task_id = ?1 AND cause = 'checks' AND attempt > (SELECT max(x.attempt) FROM executions x WHERE x.task_id = ?1 AND (x.automatic = 0 OR EXISTS (SELECT 1 FROM conflicts c WHERE c.execution_id = x.id)))").get(task.id);
       if (again) return this.tell(project, task, e, `a encore échoué à la vérification ${names}. Je m’arrête là : relis son travail et décide.`);
       if (this.paused(project.id) || this.waits(task.id)) return;
       return this.attempt(project, task, async () => {
@@ -191,6 +208,7 @@ export class Autopilot implements OnModuleDestroy {
     }
     const stopped = runs.find((r) => r?.status === 'Not Run' || r?.status === 'Cancelled');
     if (stopped) return this.tell(project, task, e, `est terminée, mais la vérification « ${stopped.name} » n’a pas été faite. ${stopped.error ?? ''} Relance-la ou décide toi-même.`);
+    if (runs.every((r) => r?.status === 'Passed') && alone) return this.tell(project, task, e, 'ne contredit plus ta branche, et les vérifications passent. Relis ce qui a été gardé, puis décide.');
     if (runs.every((r) => r?.status === 'Passed')) return this.told(project, task, e, await this.combine(project, task, commit));
     const batches = this.db.sql.prepare('SELECT count(DISTINCT batch) AS n FROM check_runs WHERE task_id = ? AND commit_hash = ?').get(task.id, commit)!.n as number;
     if (batches >= MAX_BATCHES) return this.tell(project, task, e, 'est terminée, mais ses vérifications ont été coupées plusieurs fois. Relance-les ou décide toi-même.');
@@ -198,9 +216,52 @@ export class Autopilot implements OnModuleDestroy {
     await this.attempt(project, task, async () => void (await this.checks.run(task.id, { commit }, 'atlas')));
   }
 
+  // Two pieces of work that contradict each other
+
+  private conflictOf = (projectId: string, taskId: string) => this.combined.pieces(projectId).find((p) => p.taskId === taskId)?.conflict ?? null;
+  private by = (executionId: string) => (this.conflicts.of(executionId)!.byOwner ? 'tu as réuni' : `${this.agents.info(this.executions.get(executionId).agent).name} a réuni`);
+  private sides = (_: string) => 'les autres travaux';
+
+  /** The last try left the work as it was. It may fit by now, or it needs one more. */
+  private async unsolved(project: Project, task: Task, piece: Piece | undefined, ours: string | null) {
+    if (piece) {
+      const problem = this.toCombine(project.id, piece, piece.commit) ? await this.combine(project, task, piece.commit) : piece.problem;
+      if (!problem) return this.say(project.id, `joined:${task.id}:${piece.commit}`, `${name(task)} ne contredit plus rien : son travail est réuni aux autres.`);
+      if (!this.conflictOf(project.id, task.id)) return this.say(project.id, `apart:${task.id}:${piece.commit}`, `${name(task)} n’est pas réunie aux autres. ${problem}`);
+    } else if (!ours) return;
+    await this.solve(project, task, this.conflictOf(project.id, task.id));
+  }
+
+  /** One agent at a time, one more try after a failure, then the owner. */
+  private async solve(project: Project, task: Task, conflict: Conflict | null) {
+    const tries = this.conflicts.tries(task.id);
+    const solved = tries.findIndex((t) => t.result === 'solved');
+    const recent = solved < 0 ? tries : tries.slice(0, solved);
+    const last = recent[0];
+    if (last && !last.ended) return;
+    const event = `conflict:${last?.executionId}`;
+    if (last?.result === 'stopped') return this.say(project.id, event, `${name(task)} : tu as arrêté la réunion des deux travaux. Rien n’est perdu, son travail d’avant est intact. Choisis la suite sur la carte du conflit.`);
+    if (last?.result === 'question') return this.say(project.id, event, `${name(task)} : les deux travaux ne vont pas ensemble, et ${this.agents.info(last.agent).name} te demande quoi garder :\n\n${last.question!.replace(/^/gm, '> ')}\n\nRéponds sur la carte du conflit.`);
+    const failed = recent.filter((t) => t.result === 'failed' && t.status !== 'Interrupted');
+    if (failed.length >= 2 || tries.filter((t) => t.automatic).length >= MAX_SOLVES) return this.say(project.id, `${event}:stop`, `${name(task)} : je n’ai pas réussi à la réunir aux autres${conflict ? ` (${sidesOf(conflict)}, dans ${conflict.files.join(', ')})` : ''}. ${last?.error ?? ''} Son travail est intact. Sur la carte du conflit, donne une consigne, choisis un autre agent, ou règle-le toi-même.`);
+    if (this.paused(project.id) || this.waits(task.id) || this.conflicts.busy(project.id, task.id, project.checks.length > 0)) return;
+    // What it was built on must fit first.
+    const satisfied = this.planning.satisfied(project.id);
+    if (task.dependsOn.some((d) => !satisfied.has(d))) return;
+    await this.attempt(project, task, async () => {
+      const agent = last?.agent ?? tries[0]?.agent ?? null;
+      const e = await this.executions.solve(task.id, { version: task.version, agent, instructions: last?.instructions ?? '', mine: false }, 'atlas');
+      const who = this.agents.info(e.agent).name;
+      if (last) this.say(project.id, `conflict:${e.id}:start`, `${name(task)} : le conflit n’est pas réglé. ${last.error ?? ''} ${who} fait un nouvel essai, avec cette erreur sous les yeux.`);
+      else this.say(project.id, `conflict:${e.id}:start`, `${name(task)} est prête, mais contredit ${conflict ? `${sidesOf(conflict)}, dans : ${conflict.files.join(', ')}` : 'un autre travail'}. ${who} réunit les deux, puis je vérifie le résultat.${task.status === 'Done' ? ' Tu l’avais acceptée : tu reliras la version réunie avant de l’accepter à nouveau.' : ''}`);
+    });
+  }
+
   /** New work, or work that did not fit before something else changed. */
   private toCombine(projectId: string, piece: Piece | undefined, commit: string) {
     if (piece?.commit !== commit) return true;
+    // Found by an older Atlas, which did not keep the files.
+    if (piece.conflict && !piece.conflict.files.length) return true;
     return !!piece.problem && this.combined.of(projectId)!.updatedAt > piece.createdAt;
   }
 
@@ -212,8 +273,12 @@ export class Autopilot implements OnModuleDestroy {
   }
 
   private told(project: Project, task: Task, e: Execution, problem: string | null) {
+    const conflict = problem && this.conflictOf(project.id, task.id);
+    if (conflict) return this.solve(project, task, conflict);
     if (problem) return this.tell(project, task, e, `a réussi les vérifications, mais je n’ai pas pu la réunir aux autres. ${problem} Refuse-la pour que l’agent la refasse à partir du travail réuni.`);
     const next = this.planning.tasks(project.id).filter((t) => t.dependsOn.includes(task.id) && (t.status === 'Ready' || t.status === 'In Progress'));
+    const merge = e.conflict ? this.conflicts.of(e.id)! : null;
+    if (merge?.files.length) return this.tell(project, task, e, `: le conflit est réglé dans ${merge.files.map((f) => f.path).join(', ')}, et les vérifications passent. Son travail est réuni aux autres.${next.length ? ` La suite peut avancer : ${refs(next)}.` : ''} Relis ce qui a été gardé de chaque côté quand tu veux.`);
     this.tell(project, task, e, `est terminée et vérifiée (${project.checks.map((c) => c.name).join(', ')}). Son travail est réuni aux autres.${next.length ? ` La suite peut avancer : ${refs(next)}.` : ''} Tu peux la relire quand tu veux.`);
   }
 
@@ -226,8 +291,25 @@ export class Autopilot implements OnModuleDestroy {
         if (this.problems.get(task.id)?.until && task.status !== 'In Review' && task.status !== 'Testing') this.clear(task.id);
         continue;
       }
-      if (!this.waits(task.id)) await this.attempt(project, task, async () => void (await this.executions.startNext(task.id)));
+      if (!this.waits(task.id) && !(await this.wouldCollide(project, task))) await this.attempt(project, task, async () => void (await this.executions.startNext(task.id)));
     }
+  }
+
+  /** Another agent is at work, or its work is being checked, on a file that this task names too. Only what the tasks say can tell, before anything is written. */
+  private async wouldCollide(project: Project, task: Task): Promise<boolean> {
+    const named = (t: Task) => new Set([t.title, t.description, ...t.acceptanceCriteria].join('\n').match(FILE)?.map((f) => f.replaceAll('\\', '/').replace(/^\.\//, '').toLowerCase()));
+    const mine = named(task);
+    if (!mine.size) return false;
+    for (const other of this.planning.tasks(project.id)) {
+      if (other.id === task.id || !(this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(other.id) || this.checks.active(other.id))) continue;
+      const same = [...named(other)].filter((f) => mine.has(f));
+      // « Next.js » looks like a file and is none: without a folder, the project must have it.
+      const both = [...same.filter((f) => f.includes('/')), ...(await tracked({ repo: project.repositoryPath! }, same.filter((f) => !f.includes('/'))))];
+      if (!both.length) continue;
+      this.say(project.id, `hold:${task.id}:${other.id}`, `${name(task)} attend la fin de T-${other.number} : les deux parlent de ${both.join(', ')}. Je les lance l’une après l’autre pour éviter un conflit.`);
+      return true;
+    }
+    return false;
   }
 
   /** Never tried, or the owner has just answered. What they stopped, or what failed, waits for them. */

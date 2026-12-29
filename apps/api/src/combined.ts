@@ -1,8 +1,8 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { CombinedWork, Project, Task } from '@atlas/shared';
+import type { CombinedWork, Conflict, Project, Task } from '@atlas/shared';
 import { Audit } from './audit.js';
 import { Database } from './database.js';
-import { checkout, contains, git, GitProblem, join } from './git.js';
+import { checkout, contains, contradiction, git, GitProblem, join, type Place } from './git.js';
 
 type Row = Record<string, string | number | null>;
 interface Branch {
@@ -15,6 +15,10 @@ export type Piece = CombinedWork & { createdAt: string };
 
 const NOTHING = '0'.repeat(40);
 const few = (files: string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` et ${files.length - 5} autres` : ''}`;
+
+/** Who a piece of work disagrees with, in plain words. */
+export const sidesOf = (c: Pick<Conflict, 'others' | 'owner'>) => [...c.others.map((n) => `T-${n}`), ...(c.owner ? ['tes propres commits'] : [])].join(', ') || 'un autre travail déjà réuni';
+const refusedFor = (tasks: string[]) => `Ce travail est construit sur ${tasks.join(', ')}, que tu as refusé.`;
 
 /**
  * One branch per project where Atlas gathers finished work, so that the next tasks continue from it.
@@ -36,7 +40,7 @@ export class Combined {
 
   pieces(projectId: string): Piece[] {
     return (this.db.sql.prepare('SELECT c.*, t.number FROM combined_work c JOIN tasks t ON t.id = c.task_id WHERE c.project_id = ? AND c.removed_at IS NULL ORDER BY c.seq').all(projectId) as Row[]).map((r) => ({
-      taskId: r.task_id as string, taskNumber: r.number as number, commit: r.commit_hash as string, problem: r.problem as string | null, createdAt: r.created_at as string,
+      taskId: r.task_id as string, taskNumber: r.number as number, commit: r.commit_hash as string, problem: r.problem as string | null, conflict: r.conflict ? (JSON.parse(r.conflict as string) as Conflict) : null, createdAt: r.created_at as string,
     }));
   }
 
@@ -66,20 +70,39 @@ export class Combined {
       const place = { repo: b.repo };
       const refused = await this.refusedIn(project.id, b, commit);
       let problem: string | null = null;
-      if (refused.length) problem = `Ce travail est construit sur ${refused.join(', ')}, que tu as refusé.`;
+      let conflict: Conflict | null = null;
+      if (refused.length) problem = refusedFor(refused);
       else {
         const joined = await join(place, b.head, commit, `T-${task.number} : ${task.title}\n\nRéuni par Atlas.\n`);
-        if ('conflicts' in joined) problem = `Il contredit un autre travail déjà réuni, dans : ${few(joined.conflicts)}.`;
+        if ('conflicts' in joined) [problem, conflict] = await this.explain(project.id, task.id, commit, joined.conflicts, place);
         else await this.point(project.id, b, joined.commit);
       }
       const now = new Date().toISOString();
       this.db.transaction(() => {
         this.db.sql.prepare('UPDATE combined_work SET removed_at = ? WHERE task_id = ? AND removed_at IS NULL').run(now, task.id);
-        this.db.sql.prepare('INSERT INTO combined_work (project_id, task_id, commit_hash, problem, created_at) VALUES (?, ?, ?, ?, ?)').run(project.id, task.id, commit, problem, now);
+        this.db.sql.prepare('INSERT INTO combined_work (project_id, task_id, commit_hash, problem, conflict, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(project.id, task.id, commit, problem, conflict && JSON.stringify(conflict), now);
         if (!problem) this.record('work.combined', project, task, { commit, branch: b.branch });
       });
       return problem;
     });
+  }
+
+  /** Finished tasks that changed the same files, and whether the owner's own branch disagrees too. */
+  async against(projectId: string, taskId: string, commit: string, files: string[], place: Place): Promise<Conflict> {
+    const b = this.of(projectId);
+    const copy = this.db.sql.prepare('SELECT files FROM workspaces WHERE task_id = ? ORDER BY rowid DESC LIMIT 1');
+    const others: number[] = [];
+    for (const p of this.pieces(projectId)) {
+      if (p.taskId === taskId || p.problem || (await contains(place, commit, p.commit))) continue;
+      const changed = new Set((JSON.parse((copy.get(p.taskId)?.files as string | undefined) ?? '[]') as { path: string }[]).map((f) => f.path));
+      if (files.some((f) => changed.has(f))) others.push(p.taskNumber);
+    }
+    const owner = (await contradiction(place, b ? await this.base(b) : 'HEAD', commit)).length > 0;
+    return { files, others: others.toSorted((x, y) => x - y), owner };
+  }
+  private async explain(projectId: string, taskId: string, commit: string, files: string[], place: Place): Promise<[string, Conflict]> {
+    const conflict = await this.against(projectId, taskId, commit, files, place);
+    return [`Il contredit ${sidesOf(conflict)}, dans : ${few(files)}.`, conflict];
   }
 
   /** Takes out refused work and what was built on it. Returns the numbers of the tasks built on it. */
@@ -159,7 +182,8 @@ export class Combined {
     const base = await this.base(b);
     if (await contains(place, b.head, base)) return b;
     const joined = await join(place, b.head, base, `Dernier état de ${b.baseBranch ?? 'la version de départ'}\n\nRéuni par Atlas.\n`);
-    if ('conflicts' in joined) throw new GitProblem(`Tes derniers commits contredisent le travail réuni dans ${b.branch} : ${few(joined.conflicts)}. Fusionne ${b.branch} dans ta branche et règle ce conflit, puis relance.`);
+    // The owner's commits come first: only the tasks that disagree with them are set apart.
+    if ('conflicts' in joined) return this.rebuild(project, b, b.branch);
     return this.point(project.id, b, joined.commit);
   }
 
@@ -173,8 +197,8 @@ export class Combined {
       const joined = refused.length ? null : await join(place, head, piece.commit, `T-${piece.taskNumber}\n\nRéuni par Atlas.\n`);
       if (joined && 'commit' in joined) head = joined.commit;
       else {
-        const problem = joined ? `Il contredit un autre travail déjà réuni, dans : ${few(joined.conflicts)}.` : `Ce travail est construit sur ${refused.join(', ')}, que tu as refusé.`;
-        this.db.sql.prepare('UPDATE combined_work SET problem = ?, created_at = ? WHERE task_id = ? AND removed_at IS NULL').run(problem, now, piece.taskId);
+        const [problem, conflict] = joined ? await this.explain(project.id, piece.taskId, piece.commit, joined.conflicts, place) : [refusedFor(refused), null];
+        this.db.sql.prepare('UPDATE combined_work SET problem = ?, conflict = ?, created_at = ? WHERE task_id = ? AND removed_at IS NULL').run(problem, conflict && JSON.stringify(conflict), now, piece.taskId);
       }
     }
     return this.point(project.id, { ...b, branch: name }, head);

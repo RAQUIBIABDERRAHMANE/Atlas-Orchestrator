@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { Audit } from './audit.js';
 import { Combined } from './combined.js';
 import { Database } from './database.js';
-import { changedBetween, checkout, commitsBetween, contains, git, GitProblem, head, type Place, type RepositorySnapshot, snapshot, unexpected } from './git.js';
+import { changedBetween, checkout, commitsBetween, contains, git, GitProblem, head, merging, type RepositorySnapshot, SETTINGS_CHANGED, snapshot, unexpected } from './git.js';
 import { ZodPipe } from './http.js';
 import { SettingsService } from './settings.js';
 
@@ -33,7 +33,7 @@ const toRow = (r: Row): WorkspaceRow => ({
   id: r.id as string, taskId: r.task_id as string, repositoryPath: r.repository_path as string, path: r.path as string, gitDir: r.git_dir as string, branch: r.branch as string,
   baseBranch: r.base_branch as string | null, baseCommit: r.base_commit as string, files: JSON.parse(r.files as string), preparedAt: r.prepared_at as string | null,
 });
-export const placeOf = (w: Pick<WorkspaceRow, 'gitDir' | 'path'>): Place => ({ gitDir: w.gitDir, workTree: w.path });
+export const placeOf = (w: Pick<WorkspaceRow, 'gitDir' | 'path'>) => ({ gitDir: w.gitDir, workTree: w.path });
 
 const MANY_FILES = 2000;
 const slug = (title: string) => title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
@@ -116,7 +116,17 @@ export class Workspaces {
     return turn;
   }
 
-  private async create(project: Project, task: Task, repo: string): Promise<WorkspaceRow> {
+  /** The copy of finished work, made again from its branch if the owner removed the folder. */
+  async reopen(project: Project, task: Task): Promise<WorkspaceRow> {
+    const old = this.latest(task.id);
+    if (this.ofTask(task.id) || !old) return this.ensure(project, task);
+    const repo = path.resolve(project.repositoryPath!);
+    const turn = (this.turns.get(repo) ?? Promise.resolve()).catch(() => {}).then(() => this.create(project, task, repo, old));
+    this.turns.set(repo, turn);
+    return turn;
+  }
+
+  private async create(project: Project, task: Task, repo: string, old?: WorkspaceRow): Promise<WorkspaceRow> {
     const root = path.resolve(this.settings.get().values.worktreesPath ?? this.fallback);
     for (let dir = root; ; dir = path.dirname(dir)) {
       if (existsSync(path.join(dir, '.git'))) throw new GitProblem(`Le dossier des copies de travail (${root}) est dans un dépôt Git. Choisis-en un autre dans les réglages.`);
@@ -124,17 +134,17 @@ export class Workspaces {
     }
     if (inside(repo, root)) throw new GitProblem('Le dossier des copies de travail est dans le dépôt du projet. Choisis-en un autre dans les réglages.');
     const place = { repo };
-    const { branch: baseBranch, commit } = await this.base(project);
+    const { branch: baseBranch, commit } = old ? { branch: old.baseBranch, commit: old.baseCommit } : await this.base(project);
     const branches = new Set((await git(place, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/atlas/'])).split('\n'));
     const parent = path.join(root, `${slug(project.name).slice(0, 20) || 'projet'}-${project.id.slice(0, 8)}`);
     const name = `t-${task.number}${slug(task.title) && `-${slug(task.title)}`}`;
     let n = 1;
     const suffix = () => (n > 1 ? `-${n}` : '');
-    while (branches.has(`atlas/${name}${suffix()}`) || existsSync(path.join(parent, `T-${task.number}${suffix()}`))) n++;
-    const branch = `atlas/${name}${suffix()}`;
+    while ((!old && branches.has(`atlas/${name}${suffix()}`)) || existsSync(path.join(parent, `T-${task.number}${suffix()}`))) n++;
+    const branch = old?.branch ?? `atlas/${name}${suffix()}`;
     const target = path.join(parent, `T-${task.number}${suffix()}`);
     mkdirSync(parent, { recursive: true });
-    await git(place, ['worktree', 'add', '-q', '-b', branch, target, commit], { timeoutMs: 300_000 });
+    await git(place, ['worktree', 'add', '-q', ...(old ? [target, branch] : ['-b', branch, target, commit])], { timeoutMs: 300_000 });
     const gitDir = (await git({ repo: target }, ['rev-parse', '--absolute-git-dir'])).trim();
     const id = randomUUID();
     this.db.sql
@@ -171,6 +181,39 @@ export class Workspaces {
     const own = sinceStart ?? files;
     this.db.sql.prepare('UPDATE workspaces SET files = ? WHERE id = ?').run(JSON.stringify(files.slice(0, MANY_FILES)), w.id);
     return { headAfter, files: own.slice(0, MANY_FILES), commits, notices };
+  }
+
+  /** Back to a commit of the task's own branch, whatever an unfinished merge left. Files that Git ignores stay. */
+  async restore(w: WorkspaceRow, commit: string) {
+    const place = placeOf(w);
+    await git(place, ['symbolic-ref', 'HEAD', `refs/heads/${w.branch}`]);
+    await git(place, ['reset', '-q', '--hard', commit], { timeoutMs: 120_000 });
+    await git(place, ['clean', '-fdq'], { timeoutMs: 120_000 });
+  }
+
+  /** Records two joined pieces of work, or says why it cannot. The caller puts the copy back then. */
+  async joined(w: WorkspaceRow, o: { ours: string; theirs: string; before: RepositorySnapshot | null; known: number; message: string }): Promise<Inspection> {
+    const place = placeOf(w);
+    const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
+    const notices = o.before ? unexpected(o.before, after) : [];
+    if (branch !== w.branch) throw new GitProblem(`La copie de travail n’est plus sur la branche ${w.branch}.`);
+    if (o.before && o.before.config !== after.config) throw new GitProblem(`${SETTINGS_CHANGED} Atlas n’a pas enregistré cette solution.`);
+    if (changes.length > o.known + MANY_FILES) throw new GitProblem(`${changes.length - o.known} fichiers de trop ont changé : sans doute un dossier à ignorer (node_modules, dist…).`);
+    if (tip !== o.ours && o.before) notices.push('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.');
+    // Also when no file differs: keeping one side everywhere is a solution to record.
+    if (merging(w.gitDir) || changes.length) {
+      await git(place, ['add', '-A'], { timeoutMs: 120_000 });
+      await git(place, ['commit', '-q', '--no-verify', '--allow-empty', '-F', '-'], { input: o.message, config: ['user.name=Atlas', 'user.email=atlas@localhost'], timeoutMs: 120_000 });
+    }
+    const headAfter = await head(place);
+    if (!(await contains(place, headAfter, o.ours)) || !(await contains(place, headAfter, o.theirs))) throw new GitProblem('Le résultat ne contient pas les deux travaux : la réunion a été annulée en route.');
+    const [files, commits] = await Promise.all([changedBetween(place, o.theirs, headAfter), commitsBetween(place, o.theirs, headAfter)]);
+    return { headAfter, files: files.slice(0, MANY_FILES), commits: commits.filter((c) => c.hash === headAfter), notices };
+  }
+
+  /** Inside a transaction. From now on, the task's own changes are read against what it was joined with. */
+  rebased(w: WorkspaceRow, theirs: string, branch: string | null, files: FileChange[]) {
+    this.db.sql.prepare('UPDATE workspaces SET base_commit = ?, base_branch = coalesce(?, base_branch), files = ? WHERE id = ?').run(theirs, branch, JSON.stringify(files), w.id);
   }
 
   async list(projectId?: string): Promise<Workspace[]> {

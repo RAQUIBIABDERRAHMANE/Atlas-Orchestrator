@@ -93,7 +93,7 @@ function Lines({ diff }: { diff: FileDiff }) {
   );
 }
 
-function OneFile({ taskId, path, from, to }: { taskId: string; path: string; from: string; to: string }) {
+export function OneFile({ taskId, path, from, to }: { taskId: string; path: string; from: string; to: string }) {
   const diff = useApi<FileDiff>(`/tasks/${taskId}/diff?${new URLSearchParams({ path, from, to })}`);
   return <Loaded {...diff}>{(d) => <Lines key={path} diff={d} />}</Loaded>;
 }

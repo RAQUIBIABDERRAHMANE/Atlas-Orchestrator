@@ -11,6 +11,7 @@ import { codexAdapter, codexCommand, codexSandbox } from './adapters/codex.js';
 import { ADAPTERS, Agents, AgentsController } from './agents.js';
 import { Audit, AuditController } from './audit.js';
 import { Autopilot, AutopilotController } from './autopilot.js';
+import { Conflicts } from './conflicts.js';
 import { Checks, ChecksController, SANDBOX } from './checks.js';
 import { Chat, ChatController } from './chat.js';
 import { ATLAS_PORTS, Commands, CommandsController } from './commands.js';
@@ -73,7 +74,7 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
         { provide: SANDBOX, useValue: codexSandbox(codex) },
         { provide: WORKTREES_DIR, useValue: worktrees },
         { provide: ATLAS_PORTS, useValue: allowedPorts },
-        Audit, Slots, Live, Checks, Commands, Combined, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService,
+        Audit, Slots, Live, Checks, Commands, Combined, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService,
       ],
     },
     { bodyParser: false, ...(quiet && { logger: false as const }) },

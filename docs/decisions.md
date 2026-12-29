@@ -119,3 +119,14 @@
 - A command that seems to hold a password can be allowed once only, and is stored masked.
 - **What this does not cover:** the text of a command is checked, not what a program then does. Allowing `npm test` runs code the agent wrote, with the owner's rights (risk R1).
 - Codex does not ask. It runs with `exec` inside its Windows sandbox, without Internet, and Atlas says so.
+
+## 2026-12-29 — Atlas solves conflicts between finished work (asked by the owner)
+- **What it covers.** A finished task that contradicts work already gathered, and the owner's own new commits that contradict it. In the second case only the tasks concerned are set apart; the rest of the plan goes on.
+- **How.** The conflict is one more attempt of the later task, in its own working copy: Atlas starts the merge there and gives the agent both versions, the goals and the criteria of both tasks. The agent of the task does it, unless the owner chooses another one.
+- **Before it is used:** no conflict mark may remain, the result must contain both pieces of work, and the project's checks must pass. The task still waits for the owner's review, also when it had been accepted before. Without checks, the solution is gathered only once accepted.
+- **When it fails,** the copy goes back to the task's own finished work. Atlas tries once more with the error, then asks. After a stop, nothing starts again without the owner.
+- **When both goals cannot be kept,** the agent must not guess: it ends its report with a fixed line and a question, shown as its own words. The owner's answer goes to the next attempt.
+- **When the owner leads the project,** Atlas starts nothing by itself: a button gives the conflict to an agent, and Atlas then only finishes that task's checks. The owner can also settle it by hand in the copy; Atlas verifies and records it.
+- One conflict at a time in a project, because each solution changes what the others meet. At most 5 attempts started by Atlas on one conflict.
+- **Fewer conflicts.** Two tasks whose text names the same file do not run together. Atlas cannot foresee a shared file that no task names.
+- Refusing a task also takes out the solutions built on it.

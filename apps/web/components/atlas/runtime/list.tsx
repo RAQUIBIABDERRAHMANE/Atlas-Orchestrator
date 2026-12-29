@@ -36,7 +36,7 @@ export function ExecutionItems({ executions, inTask, inProject }: { executions: 
             <span className="min-w-0 flex-1 basis-60">
               <span className="block break-words text-body-medium">{inTask ? `Tentative ${e.attempt}` : <><span className="text-text-secondary">T-{e.taskNumber}</span> {e.taskTitle}</>}</span>
               <span className="block break-words text-caption-1-regular text-text-secondary">
-                {[!inTask && !inProject && e.projectName, !inTask && `tentative ${e.attempt}`, agentLine(e), e.automatic && 'relance automatique', e.fileCount > 0 && `${e.fileCount} fichier${e.fileCount > 1 ? 's' : ''}`, e.refusalCount > 0 && `${e.refusalCount} refus`].filter(Boolean).join(' · ')}
+                {[!inTask && !inProject && e.projectName, !inTask && `tentative ${e.attempt}`, agentLine(e), e.conflict ? 'règlement d’un conflit' : e.automatic && 'relance automatique', e.fileCount > 0 && `${e.fileCount} fichier${e.fileCount > 1 ? 's' : ''}`, e.refusalCount > 0 && `${e.refusalCount} refus`].filter(Boolean).join(' · ')}
               </span>
               {e.silentSince && <span className="block text-body-2-medium">Silencieux depuis {formatDate(e.silentSince)}</span>}
               {(e.waitingFor ?? e.error) && <span className="block break-words text-body-2-regular">{e.waitingFor ?? e.error}</span>}

@@ -1,6 +1,6 @@
 // Shared behaviour of the fake coding agents. A word in the task or in the owner's instructions picks it. No quota used.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -13,6 +13,35 @@ export async function act(prompt, say) {
   if (process.env.FAKE_LOG) appendFileSync(process.env.FAKE_LOG, JSON.stringify({ args: process.argv.slice(2), prompt, cwd: process.cwd(), env: process.env }) + '\n');
   if (ask.includes('OUTIL')) return say.unsafe();
   say.message('Je commence.');
+  const conflict = part(prompt, 'conflit');
+  if (conflict) {
+    const files = [...conflict.matchAll(/^- (\S+) : les deux versions/gm)].map((m) => m[1]);
+    /** Both sides, without the version from before and without marks. */
+    const both = (text) => text.replace(/^\|{7}[^\n]*\n[\s\S]*?^={7}\r?\n/gm, '').replace(/^[<>]{7}[^\n]*\n|^={7}\r?\n/gm, '');
+    const ours = (text) => text.replace(/^<{7}[^\n]*\n([\s\S]*?)^\|{7}[\s\S]*?^>{7}[^\n]*\n/gm, '$1');
+    const solve = (how) => files.forEach((f) => writeFileSync(f, how(readFileSync(f, 'utf8'))));
+    if (ask.includes('CHOIX') && !part(prompt, 'consignes_du_proprietaire')) return say.done('Les deux buts se contredisent.\n\n**CHOIX À FAIRE :** garder la version de T-1 ou celle de T-2 ?');
+    if (ask.includes('TRAINE')) {
+      writeFileSync('partiel.txt', 'début\n');
+      await sleep(90_000);
+    }
+    if (ask.includes('MARQUES')) return say.done('Tout est réuni.');
+    if (ask.includes('TRAIT') && !prompt.includes('Des marques de conflit restent')) {
+      files.forEach((f) => writeFileSync(f, 'a\n=======\nb\n'));
+      return say.done('Tout est réuni.');
+    }
+    if (ask.includes('OUBLIE') && !prompt.includes('Des marques de conflit restent')) return say.done('Tout est réuni.');
+    if (ask.includes('ABANDON')) {
+      git('merge', '--abort');
+      return say.done('J’ai annulé.');
+    }
+    solve(ask.includes('NOTRE') ? ours : both);
+    if (ask.includes('SEUL')) {
+      git('add', '-A');
+      git('-c', 'user.name=a', '-c', 'user.email=a@localhost', 'commit', '-qm', 'par l’agent');
+    }
+    return say.done(`Réuni : ${files.join(', ')}. J’ai gardé les deux versions.`);
+  }
   if (ask.includes('CRASH')) {
     writeFileSync('partiel.txt', 'début\n');
     process.stderr.write('boom token=abcdef123456\n');

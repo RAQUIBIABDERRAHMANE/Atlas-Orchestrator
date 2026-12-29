@@ -5,6 +5,7 @@ import type { z } from 'zod';
 import { Audit } from './audit.js';
 import { Checks } from './checks.js';
 import { Combined } from './combined.js';
+import { Conflicts } from './conflicts.js';
 import { Database } from './database.js';
 import { Executions } from './executions.js';
 import { changedLines, contains, diffOf, git, GitProblem, type Place } from './git.js';
@@ -32,6 +33,7 @@ export class Reviews {
     @Inject(Workspaces) private readonly workspaces: Workspaces,
     @Inject(Checks) private readonly checks: Checks,
     @Inject(Combined) private readonly combined: Combined,
+    @Inject(Conflicts) private readonly conflicts: Conflicts,
     @Inject(Live) private readonly pages: Live,
   ) {}
 
@@ -63,7 +65,7 @@ export class Reviews {
     const w = this.workspaces.latest(taskId);
     const s: ReviewState = {
       task, blocker: this.blocker(task, project), attempts, summary: attempts[0] ? this.executions.get(attempts[0].id).summary : null,
-      branch: w?.branch ?? null, baseBranch: w?.baseBranch ?? null, base: w?.baseCommit ?? null, commit: null, files: [], uncommitted: [], workspace: null, merged: false, carries: [],
+      branch: w?.branch ?? null, baseBranch: w?.baseBranch ?? null, base: w?.baseCommit ?? null, commit: null, files: [], uncommitted: [], workspace: null, merged: false, carries: [], conflict: null, solution: null,
       checks: [], checking: this.checks.active(taskId), checkBlocker: this.checks.blocker(task, project), exceptions: [], reviews: this.list(taskId), problem: null,
     };
     if (w) {
@@ -80,6 +82,8 @@ export class Reviews {
         else if (tip !== w.baseCommit) {
           s.commit = tip;
           [s.files, s.merged] = await Promise.all([changedLines(place, w.baseCommit, tip), contains(place, 'HEAD', tip)]);
+          s.solution = await this.conflicts.solution(taskId, place, tip);
+          if (!s.merged) s.conflict = await this.conflicts.state(project.id, task, place, tip);
           if (!s.merged) s.carries = await this.combined.carried(project.id, w.repositoryPath, tip, taskId);
         }
       } catch (error) {

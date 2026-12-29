@@ -8,9 +8,15 @@ import { createApp, start } from '../src/app.js';
 
 const fakes = path.resolve(import.meta.dirname, '../../../tools/fakes');
 
+/** Applications still open. They must stop before their folders go: Windows refuses to remove a folder that a Git command is using. */
+const running = new Set<() => Promise<void>>();
+
 export function tempDir() {
   const dir = mkdtempSync(path.join(tmpdir(), 'atlas-test-'));
-  onTestFinished(() => rmSync(dir, { recursive: true, force: true, maxRetries: 5 }));
+  onTestFinished(async () => {
+    for (const close of running) await close();
+    rmSync(dir, { recursive: true, force: true, maxRetries: 5 });
+  });
   return dir;
 }
 
@@ -28,9 +34,11 @@ export async function startApp(databaseFile = ':memory:') {
   await start(app);
   let open = true;
   const close = async () => {
+    running.delete(close);
     if (open) await app.close();
     open = false;
   };
+  running.add(close);
   onTestFinished(close);
   const { port } = app.getHttpServer().address() as AddressInfo;
   // node:http rather than fetch, which refuses to set Host and Origin.
@@ -44,7 +52,7 @@ export async function startApp(databaseFile = ':memory:') {
     });
   /** Repeats a GET until `done` accepts it. */
   const until = async (url: string, done: (body: any) => boolean) => {
-    const deadline = Date.now() + 60_000;
+    const deadline = Date.now() + 90_000;
     for (;;) {
       const { body } = await call('GET', url);
       if (done(body)) return body;
