@@ -1,0 +1,22 @@
+/* Text written by Atlas or the owner in Markdown. */
+.markdown { overflow-wrap: anywhere; line-height: 1.6; }
+.markdown > * + * { margin-block-start: 0.75em; }
+.markdown :is(h1, h2, h3, h4) { font-weight: 600; line-height: 1.3; }
+.markdown > :is(h1, h2, h3, h4):not(:first-child) { margin-block-start: 1.4em; }
+.markdown h1 { font-size: 1.5em; }
+.markdown h2 { font-size: 1.25em; }
+.markdown h3 { font-size: 1.1em; }
+.markdown :is(ul, ol) { padding-inline-start: 1.5em; }
+.markdown ul { list-style: disc; }
+.markdown ol { list-style: decimal; }
+.markdown li + li, .markdown li > :is(ul, ol) { margin-block-start: 0.25em; }
+.markdown a { text-decoration: underline; text-underline-offset: 3px; }
+.markdown blockquote { border-inline-start: 2px solid var(--color-separator-border-strong); padding-inline-start: 1em; color: var(--color-text-secondary); }
+.markdown code { font-family: var(--font-mono); font-size: 0.9em; background: var(--color-background-secondary-default); border-radius: 4px; padding: 0.1em 0.3em; }
+.markdown pre { overflow-x: auto; background: var(--color-background-secondary-default); border-radius: 12px; padding: 0.9em 1em; }
+.markdown pre code { background: none; padding: 0; overflow-wrap: normal; }
+.markdown hr { border-color: var(--color-separator-border); }
+.markdown .table-scroll { overflow-x: auto; }
+.markdown table { border-collapse: collapse; min-width: 100%; }
+.markdown :is(th, td) { border-block-end: 1px solid var(--color-separator-border); padding: 0.45em 0.75em; text-align: start; vertical-align: top; overflow-wrap: break-word; min-width: 6em; }
+.markdown th { font-weight: 600; }

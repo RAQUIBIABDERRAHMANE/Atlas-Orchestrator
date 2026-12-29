@@ -1,0 +1,143 @@
+// A small project led by Atlas with the real Claude Code, from the idea to the first task checked. Consumes some quota.
+// Usage: npm run smoke:project [-- number of agent tasks to follow]. The folder it names at the end can be deleted.
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+const root = path.resolve(import.meta.dirname, '../..');
+const temp = mkdtempSync(path.join(tmpdir(), 'atlas-project-'));
+const repo = path.join(temp, 'repo');
+const wanted = Number(process.argv[2] ?? 1);
+const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+mkdirSync(repo);
+git('init', '-q', '-b', 'main');
+writeFileSync(path.join(repo, 'README.md'), '# Menu du jour\n');
+git('add', '.');
+git('commit', '-qm', 'init');
+const main = git('rev-parse', 'main');
+
+const api = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], { cwd: path.join(root, 'apps/api'), env: { ...process.env, ATLAS_API_PORT: '4662', ATLAS_WEB_PORT: '4652', ATLAS_DB_PATH: path.join(temp, 'atlas.sqlite'), ATLAS_WORKTREES_PATH: path.join(temp, 'copies') }, windowsHide: true });
+let log = '';
+api.stdout.on('data', (d) => (log += d));
+api.stderr.on('data', (d) => (log += d));
+const call = async (method, url, body) => {
+  const r = await fetch(`http://127.0.0.1:4662/api${url}`, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+  const data = await r.json();
+  if (!r.ok) throw new Error(`${url}: ${JSON.stringify(data)}`);
+  return data;
+};
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const startedAt = Date.now();
+const say = (...a) => console.log(`[${Math.round((Date.now() - startedAt) / 1000)} s]`, ...a);
+const check = (label, ok) => {
+  say(`${ok ? 'ok  ' : 'FAIL'} ${label}`);
+  if (!ok) process.exitCode = 1;
+  return ok;
+};
+const until = async (label, minutes, get) => {
+  for (const end = Date.now() + minutes * 60_000; Date.now() < end; await sleep(1000)) {
+    const found = await get();
+    if (found) return found;
+  }
+  throw new Error(`Too long: ${label}`);
+};
+try {
+  await until('start', 0.5, () => fetch('http://127.0.0.1:4662/api/health').then((r) => r.ok, () => false));
+  const p = await call('POST', '/projects', { name: 'Menu du jour', repositoryPath: repo });
+  const at = `/projects/${p.id}`;
+  const desk = () => call('GET', `${at}/desk`);
+
+  // The idea, then the recap.
+  const { id: chat } = await call('POST', `${at}/conversations`);
+  const messages = async () => (await call('GET', `/conversations/${chat}`)).messages;
+  const tell = async (content) => {
+    say('OWNER', content);
+    const n = (await messages()).length;
+    await call('POST', `/conversations/${chat}/messages`, { content });
+    await until('answer', 4, async () => (await messages()).length >= n + 2 && !(await messages()).some((m) => ['Queued', 'Running'].includes(m.run?.status)));
+    say('ATLAS', (await messages()).at(-1).content.slice(0, 700));
+  };
+  await tell('Je veux une petite page pour un restaurant : elle affiche le menu du jour lu dans un fichier, et le personnel change ce fichier à la main. Très simple, avec Node.js, sans aucune bibliothèque à installer.');
+  for (let turn = 0; !(await desk()).recap && turn < 3; turn++) await tell('Fais au plus simple pour tout le reste, je te fais confiance sur les détails : un seul restaurant, une seule langue, pas de comptes, utilisé sur un seul PC.');
+  const { recap } = await desk();
+  if (!check('a recap is proposed', !!recap)) throw new Error('no recap');
+  say('RECAP', recap.content, '| documents:', recap.documents.join(', '));
+  const items = await call('GET', `${at}/items`);
+  await call('POST', `/recaps/${recap.id}/confirm`, { items: items.filter((i) => i.status === 'proposed' && i.kind !== 'question').map(({ id, text }) => ({ id, text })) });
+
+  // The documents. Two at most, to spare the quota.
+  const types = recap.documents.slice(0, 2);
+  await call('POST', `${at}/documents/batch`, { types });
+  await until('documents', 15, async () => {
+    const { batch } = await desk();
+    if (!batch) return true;
+    for (const t of batch.left) {
+      const { run } = await call('GET', `${at}/documents/${t}`);
+      if (run && ['Failed', 'Interrupted'].includes(run.status)) throw new Error(`${t}: ${JSON.stringify(run)}`);
+    }
+  });
+  check(`written in one go: ${types.join(', ')}`, true);
+
+  // A remark on a passage.
+  const url = `${at}/documents/${types[0]}`;
+  const first = await call('GET', `${url}/versions/1`);
+  const quote = first.content.split('\n').map((l) => l.trim()).find((l) => /^[A-ZÀ-Ü][^|*`#\[\]]{40,200}$/.test(l)) ?? first.content.split('\n').find((l) => l.length > 30);
+  say('REMARK on', quote);
+  await call('POST', `${url}/versions/1/comments`, { quote, comment: 'Ajoute ici que la page doit rester lisible sur un téléphone de 360 pixels de large.' });
+  await call('POST', `${url}/versions/1/comments/send`, {});
+  const second = await until('new version', 8, async () => {
+    const d = await call('GET', url);
+    if (['Failed', 'Interrupted'].includes(d.run?.status)) throw new Error(JSON.stringify(d.run));
+    return d.run?.status === 'Completed' && call('GET', `${url}/versions/2`).catch(() => null);
+  });
+  check('the remark is applied', /360/.test(second.content));
+  check('the rest is kept', second.content.length > first.content.length * 0.8);
+
+  // Approving the last one brings the plan.
+  for (const [i, t] of types.entries()) for (const step of ['submit', 'approve']) await call('POST', `${at}/documents/${t}/versions/${i ? 1 : 2}/${step}`);
+  const plan = await until('plan', 12, async () => {
+    const x = await call('GET', `${at}/plan`);
+    if (['Failed', 'Interrupted'].includes(x.run?.status)) throw new Error(JSON.stringify(x.run));
+    return x.tasks.length && x;
+  });
+  check('the plan came by itself', true);
+  for (const t of plan.tasks) say(`  T-${t.number} [${t.agent}] ${t.title} <- ${t.dependsOn.map((id) => plan.tasks.find((x) => x.id === id)?.number).join(',')}`);
+  const proposed = plan.proposedChecks;
+  say('CHECKS', JSON.stringify(proposed));
+  check('it proposes checks', !!proposed?.checks.length);
+  // These run on this PC with the owner's rights: only the plain ones.
+  const plain = (c) => !c || /^(npm (ci|install|i|test|run [\w:-]+)( --[\w-]+)*|node --(test|check)[ \w./*-]*|node --version|echo [\w ]+)$/.test(c);
+  if (!check('the commands are plain ones', !proposed || (plain(proposed.setupCommand) && proposed.checks.every((c) => plain(c.command))))) throw new Error('not run');
+  await call('POST', `${at}/plan/approve`, { tasks: plan.tasks.map(({ id, version }) => ({ id, version })), start: true, ...(proposed && { checksRunId: proposed.runId }) });
+
+  // The owner answers, Atlas leads.
+  const news = async () => (await messages()).filter((m) => m.role === 'atlas' && !m.run && /T-\d+/.test(m.content));
+  const agentTasks = plan.tasks.filter((t) => t.agent !== 'owner').length;
+  await until('news', 30, async () => {
+    for (const q of await call('GET', `/commands?projectId=${p.id}`)) {
+      const ok = /^(npm (test|install|run [\w:-]+)|node --(test|check)[ \w./*-]*|mkdir [\w ./-]+)$/.test(q.command);
+      say(`ASKED ${q.command} | ${q.warnings.join(' ')} -> ${ok ? 'once' : 'refuse'}`);
+      await call('POST', `/commands/${q.id}/answer`, ok ? { answer: 'once' } : { answer: 'refuse', note: 'Pas nécessaire : vérifie avec « npm test » ou « node --test ».' }).catch((e) => say(e.message));
+    }
+    for (const t of (await call('GET', `${at}/plan`)).tasks.filter((x) => x.agent === 'owner' && x.status === 'Ready')) {
+      say(`OWNER TASK T-${t.number} ${t.title}`);
+      await call('POST', `/tasks/${t.id}/answer`, { version: t.version, answer: 'Oui, au plus simple.' });
+    }
+    return (await news()).length >= Math.min(wanted, agentTasks);
+  });
+  for (const m of await news()) say('NEWS', m.content);
+  const state = await call('GET', `${at}/autopilot`);
+  say('STATE', JSON.stringify(state).slice(0, 900));
+  check('a first task is finished, checked and combined', state.work.some((w) => !w.problem));
+  check('the main branch did not move', git('rev-parse', 'main') === main && git('status', '--porcelain') === '');
+} catch (e) {
+  console.error(e, log.slice(-1500));
+  process.exitCode = 1;
+} finally {
+  // Atlas stops the agents it started, then leaves.
+  await call('POST', '/runtime/pause', {}).catch(() => {});
+  if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(api.pid), '/T', '/F']);
+  else api.kill();
+  say(`left in ${temp}`);
+}

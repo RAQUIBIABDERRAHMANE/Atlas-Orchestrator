@@ -1,0 +1,100 @@
+import 'reflect-metadata';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { Controller, Get, Module } from '@nestjs/common';
+import { NestFactory } from '@nestjs/core';
+import type { NextFunction, Request, Response } from 'express';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import type { Runner } from '@atlas/shared';
+import { claudeAdapter } from './adapters/claude.js';
+import { codexAdapter, codexCommand, codexSandbox } from './adapters/codex.js';
+import { ADAPTERS, Agents, AgentsController } from './agents.js';
+import { Audit, AuditController } from './audit.js';
+import { Autopilot, AutopilotController } from './autopilot.js';
+import { Checks, ChecksController, SANDBOX } from './checks.js';
+import { Chat, ChatController } from './chat.js';
+import { ATLAS_PORTS, Commands, CommandsController } from './commands.js';
+import { Claude, claudeCommand } from './claude.js';
+import { Combined } from './combined.js';
+import type { Command } from './processes.js';
+import { ProjectContext } from './context.js';
+import { Database } from './database.js';
+import { Documents, DocumentsController } from './documents.js';
+import { Executions, ExecutionsController } from './executions.js';
+import { ErrorFilter, localOnly } from './http.js';
+import { Live, LiveController } from './live.js';
+import { MetricsController, MetricsService } from './metrics.js';
+import { PlanProposals } from './plan-proposals.js';
+import { Planning, PlanningController } from './planning.js';
+import { Projects, ProjectsController } from './projects.js';
+import { Reviews, ReviewsController } from './reviews.js';
+import { Runs, RunsController } from './runs.js';
+import { SettingsController, SettingsService } from './settings.js';
+import { Slots } from './slots.js';
+import { Supervisor, SupervisorController } from './supervisor.js';
+import { defaultWorktrees, Workspaces, WorkspacesController, WORKTREES_DIR } from './workspaces.js';
+
+@Controller('api/health')
+class HealthController {
+  @Get()
+  get() {
+    return { status: 'ok' };
+  }
+}
+
+@Module({})
+class AppModule {}
+
+export interface AppOptions {
+  databaseFile: string;
+  /** Ports the browser or the web server may use to reach the API. */
+  allowedPorts: number[];
+  quiet?: boolean;
+  /** Stand-ins for the real programs, in tests. */
+  claude?: Command;
+  codex?: Command;
+  /** Used when the owner chose no folder in the settings. */
+  worktrees?: string;
+}
+
+/** After `listen`, call `start(app)`: it resumes work this process now owns. */
+export async function createApp({ databaseFile, allowedPorts, quiet, claude = claudeCommand(), codex = codexCommand(), worktrees = process.env.ATLAS_WORKTREES_PATH ?? defaultWorktrees() }: AppOptions) {
+  const db = new Database(databaseFile);
+  // An empty folder of its own, so Claude Code never starts inside a project.
+  const cwd = path.join(databaseFile === ':memory:' ? path.join(tmpdir(), 'atlas') : path.dirname(databaseFile), 'claude-empty');
+  const app = await NestFactory.create<NestExpressApplication>(
+    {
+      module: AppModule,
+      controllers: [HealthController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController],
+      providers: [
+        { provide: Database, useValue: db },
+        { provide: Claude, useValue: new Claude(claude, cwd) },
+        { provide: ADAPTERS, useValue: { claude: claudeAdapter(claude, allowedPorts), codex: codexAdapter(codex) } satisfies Record<Runner, unknown> },
+        { provide: SANDBOX, useValue: codexSandbox(codex) },
+        { provide: WORKTREES_DIR, useValue: worktrees },
+        { provide: ATLAS_PORTS, useValue: allowedPorts },
+        Audit, Slots, Live, Checks, Commands, Combined, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService,
+      ],
+    },
+    { bodyParser: false, ...(quiet && { logger: false as const }) },
+  );
+  app.use(localOnly(allowedPorts));
+  app.useBodyParser('json', { limit: '3mb' });
+  // Whatever the owner changes shows in every open page, and lets Atlas go on at once.
+  const live = app.get(Live);
+  app.use((req: Request, res: Response, next: NextFunction) => {
+    if (req.method !== 'GET') res.on('finish', () => res.statusCode < 400 && live.changed(true));
+    next();
+  });
+  app.useGlobalFilters(new ErrorFilter());
+  app.enableShutdownHooks();
+  return app;
+}
+
+export async function start(app: NestExpressApplication) {
+  app.get(Runs).start();
+  await app.get(Checks).start();
+  await app.get(Executions).start();
+  app.get(Autopilot).start();
+  app.get(Slots).open();
+}

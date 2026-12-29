@@ -1,0 +1,36 @@
+{
+  "name": "atlas-orchestrator",
+  "version": "0.1.0",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "npm run build -w @atlas/shared && concurrently -g npm:build:api npm:build:web",
+    "build:api": "npm run build -w @atlas/api",
+    "build:web": "npm run build -w @atlas/web",
+    "dev": "npm run build -w @atlas/shared && concurrently -n api,web npm:dev:api npm:dev:web",
+    "dev:api": "npm run dev -w @atlas/api",
+    "dev:web": "npm run dev -w @atlas/web",
+    "start": "concurrently -n api,web \"npm run start -w @atlas/api\" \"npm run start -w @atlas/web\"",
+    "test": "vitest run",
+    "typecheck": "npm run build -w @atlas/shared && concurrently -g \"npm run typecheck -w @atlas/api\" \"npm run typecheck -w @atlas/web\"",
+    "smoke": "node tools/smoke/web.mjs",
+    "smoke:agents": "node tools/smoke/agents.mjs",
+    "smoke:project": "node tools/smoke/project.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "concurrently": "^10.1.0",
+    "playwright-core": "^1.66.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^5.1.2"
+  }
+}
