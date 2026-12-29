@@ -18,7 +18,7 @@ checks their work and tells you the result, from your own PC.
 ![Platform](https://img.shields.io/badge/platform-Windows-0078D4)
 [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
-[How it works](#how-it-works) · [Features](#features) · [Quick start](#quick-start) · [Safety](#safety-and-limits) · [Architecture](#architecture) · [Roadmap](#roadmap)
+[How it works](#how-it-works) · [Features](#features) · [Quick start](#quick-start) · [Safety](#safety-and-limits) · [Architecture](#architecture) · [Contributing](#contributing) · [Roadmap](#roadmap)
 
 </div>
 
@@ -215,6 +215,12 @@ flowchart TB
 | `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription) |
 
 On 29 December 2026: 282 automated tests and 159 browser checks passed.
+
+## Contributing
+
+Help is welcome: an English interface, macOS and Linux support, bug fixes, docs or ideas. Start with the [contributing guide](CONTRIBUTING.md).
+
+If you like Atlas, a star helps other people find it.
 
 ## Roadmap
 
