@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import type { Execution } from '@atlas/shared';
@@ -180,6 +180,45 @@ it('finds the files again for a conflict kept by an older Atlas', async () => {
   const next = await startApp(file);
   const s = await next.until(`/api/projects/${p.id}/autopilot`, (x) => x.conflicts[0]?.files.length === 1);
   expect(s.conflicts[0]).toMatchObject({ files: ['commun.txt'], others: [1], result: 'failed' });
+});
+
+it('solves an accepted conflict kept by an older Atlas, while the owner is merging the same work by hand', async () => {
+  const file = path.join(tempDir(), 'atlas.sqlite');
+  const app = await startApp(file);
+  const p = await plan(app, {}, TWO('x'));
+  await p.start();
+  for (const t of p.ids) await app.until(`/api/tasks/${t.id}`, (b) => b.task.status === 'In Review');
+  const pause = (a: typeof app, paused: boolean) => a.call('POST', '/api/runtime/pause', { projectId: p.id, paused });
+  expect((await pause(app, true)).status).toBe(200);
+  for (const t of p.ids) expect((await p.approve(t)).status).toBe(200);
+  const t = await later(app, p);
+  expect(await p.executions(t)).toHaveLength(1);
+  const branch = git((await p.review(t)).workspace!.path, 'branch', '--show-current');
+  await app.close();
+  const sql = new DatabaseSync(file);
+  expect(sql.prepare(`UPDATE combined_work SET conflict = '{"files":[],"others":[],"owner":false}' WHERE problem IS NOT NULL AND removed_at IS NULL`).run().changes).toBe(1);
+  sql.close();
+  // The owner merged the rest, then started on this one, and has not committed yet.
+  git(p.repo, 'merge', '-q', 'atlas/ensemble');
+  expect(() => git(p.repo, 'merge', '-q', branch)).toThrow();
+  writeFileSync(path.join(p.repo, 'commun.txt'), 'réglé à la main\n');
+  const mine = () => [git(p.repo, 'status', '--porcelain'), git(p.repo, 'rev-parse', 'HEAD', 'MERGE_HEAD'), readFileSync(path.join(p.repo, 'commun.txt'), 'utf8')];
+  const before = mine();
+
+  const next = await startApp(file);
+  const q = at(next, p.id, p.repo);
+  expect((await next.until(`/api/projects/${p.id}/autopilot`, (x) => x.conflicts[0]?.files.length)).conflicts[0].files).toEqual(['commun.txt']);
+  await pause(next, false);
+  await q.told('ne contredit plus les autres travaux');
+  expect((await q.executions(t)).map((e) => [e.conflict, e.status])).toEqual([[true, 'Completed'], [false, 'Completed']]);
+  expect((await next.call('GET', `/api/tasks/${t.id}`)).body.task.status).toBe('In Review');
+  expect(lines(await q.file())).toBe(1);
+  expect(mine()).toEqual(before);
+  const r = (await next.call('GET', `/api/tasks/${t.id}/review`)).body;
+  expect((await next.call('POST', `/api/tasks/${t.id}/review`, { version: r.task.version, commit: r.commit, result: 'Approved', criteria: [{ verdict: 'met' }] })).status).toBe(200);
+  await next.until(`/api/projects/${p.id}/autopilot`, (x) => x.work.every((w: { problem: string | null }) => !w.problem));
+  expect(lines(await q.file())).toBe(2);
+  expect(mine()).toEqual(before);
 });
 
 it('does not take the name of a tool for a file', async () => {
