@@ -2,6 +2,7 @@
 import { DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentContent, type DocumentSummary, type DocumentType, type Plan, type Run, type Task } from '@atlas/shared';
 import { RiEditLine, RiPlayLine, RiQuillPenLine } from '@remixicon/react';
 import { useState } from 'react';
+import { Arrive } from '@/components/atlas/arrive';
 import { DocumentChip } from '@/components/atlas/document-chip';
 import { DocumentEditor } from '@/components/atlas/document-editor';
 import { Markdown } from '@/components/atlas/markdown';
@@ -24,7 +25,7 @@ const SUMMARY = 'w-fit cursor-pointer rounded-sm text-body-medium outline-none f
 export function WritingCard({ what, run, next, projectId, refresh }: { what: What; run: Run; next: DocumentType[]; projectId: string; refresh: () => unknown }) {
   const { busy, act } = useAct(refresh);
   return (
-    <li aria-label={`Rédaction : ${nameOf(what)}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
+    <Arrive aria-label={`Rédaction : ${nameOf(what)}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
       <p className="mb-3 text-headline-semibold">{nameOf(what)}</p>
       <RunState run={run} busy={what === 'plan' ? 'Atlas prépare le plan. Tu peux continuer à discuter.' : 'Atlas rédige. Tu peux continuer à discuter.'} onChange={refresh} />
       {next.length > 0 && (
@@ -35,7 +36,7 @@ export function WritingCard({ what, run, next, projectId, refresh }: { what: Wha
           </Button>
         </div>
       )}
-    </li>
+    </Arrive>
   );
 }
 

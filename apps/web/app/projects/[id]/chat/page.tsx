@@ -1,8 +1,10 @@
 'use client';
 import { type Conversation, type ConversationDetail, isActive } from '@atlas/shared';
-import { RiAddLine, RiSendPlane2Line } from '@remixicon/react';
+import { RiSendPlane2Line, RiSparkling2Line } from '@remixicon/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
+import { Arrivals, Arrive } from '@/components/atlas/arrive';
+import { Conversations } from '@/components/atlas/conversations';
 import { Desk, useDesk } from '@/components/atlas/desk/desk';
 import type { Talk } from '@/components/atlas/desk/questions';
 import { ItemsPanel } from '@/components/atlas/items-panel';
@@ -12,11 +14,11 @@ import { FormMessage } from '@/components/atlas/project-form';
 import { RunDetails, RunState } from '@/components/atlas/run';
 import { Loaded, Panel } from '@/components/atlas/ui';
 import { Button } from '@/components/base/buttons/button';
-import { Select, SelectItem } from '@/components/base/select/select';
 import { Textarea } from '@/components/base/textarea/textarea';
 import { api, messageOf, useApi, usePolling } from '@/lib/api';
 import { useLive } from '@/lib/live';
 import { formatDate } from '@/lib/labels';
+import { cx } from '@/utils/cx';
 
 function Composer({ disabled, onSend }: { disabled: boolean; onSend: (content: string) => Promise<void> }) {
   const [text, setText] = useState('');
@@ -42,16 +44,16 @@ function Composer({ disabled, onSend }: { disabled: boolean; onSend: (content: s
     void send();
   };
   return (
-    <form onSubmit={send} className="flex flex-col gap-2">
-      <div onKeyDown={onKeyDown}>
-        <Textarea aria-label="Message à Atlas" placeholder="Décris ton idée, une contrainte ou une décision" rows={2} maxLength={20_000} value={text} onChange={setText} />
-      </div>
-      <div className="flex items-center justify-between gap-3">
-        <p className="text-caption-1-regular text-text-secondary">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+    <form onSubmit={send} className="flex flex-col gap-1.5">
+      <div className="flex items-end gap-2">
+        <div className="min-w-0 flex-1" onKeyDown={onKeyDown}>
+          <Textarea aria-label="Message à Atlas" placeholder="Décris ton idée, une contrainte ou une décision" rows={1} autoResize maxRows={10} maxLength={20_000} value={text} onChange={setText} />
+        </div>
         <Button type="submit" leadingIcon={RiSendPlane2Line} disabled={disabled || sending || !text.trim()}>
           Envoyer
         </Button>
       </div>
+      <p className="text-caption-1-regular text-text-secondary max-sm:hidden">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
       <FormMessage>{error}</FormMessage>
     </form>
   );
@@ -60,7 +62,7 @@ function Composer({ disabled, onSend }: { disabled: boolean; onSend: (content: s
 /** Stays in view, so that the owner can write while reading the cards. */
 const Dock = ({ children }: { children: ReactNode }) => <div className="sticky bottom-0 z-10 -mx-1 border-t border-separator-border bg-background-full px-1 pt-3 pb-4">{children}</div>;
 
-function Thread({ id, readOnly, desk, onAnswer }: { id: string; readOnly: boolean; desk: ReturnType<typeof useDesk>; onAnswer: () => void }) {
+function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: string | null; readOnly: boolean; desk: ReturnType<typeof useDesk>; onAnswer: () => void }) {
   const { project } = useProject();
   const detail = useApi<ConversationDetail>(`/conversations/${id}`);
   const run = detail.data?.run;
@@ -80,25 +82,36 @@ function Thread({ id, readOnly, desk, onAnswer }: { id: string; readOnly: boolea
     if (!count || !ready || count === seen.current) return;
     const first = seen.current === 0;
     seen.current = count;
-    const target = first && location.hash ? document.getElementById(location.hash.slice(1)) : null;
-    if (target) target.scrollIntoView({ block: 'center' });
+    if (first && found) return;
     // The end of the last answer, with what can be done about it just below. News posted meanwhile must not move what the owner is reading.
-    else if (count > 1 && (first || !news)) end.current?.scrollIntoView({ block: 'center' });
+    if (count > 1 && (first || !news)) end.current?.scrollIntoView({ block: 'center' });
     if (!first) onAnswer();
-  }, [count, ready, news, onAnswer]);
+  }, [count, ready, news, found, onAnswer]);
+  // A message found by the search, in this conversation or in the one that has just opened.
+  useEffect(() => {
+    if (found && count && ready) document.getElementById(`m${found}`)?.scrollIntoView({ block: 'center' });
+  }, [found, !!count, ready]);
 
   return (
     <Loaded {...detail}>
       {({ messages }) => (
         <div className="flex flex-col gap-6">
           <ol className="flex flex-col gap-6" aria-label="Messages">
+            <Arrivals>
             {messages.map((m) => (
-              <li key={m.id} id={`m${m.id}`} className="scroll-mt-6 target:rounded-2xl target:ring-2 target:ring-border-focus-ring target:ring-offset-8 target:ring-offset-background-full">
-                <p className="mb-1 text-caption-1-medium text-text-secondary">
-                  {m.role === 'owner' ? 'Toi' : 'Atlas'} · <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
+              <Arrive key={m.id} id={`m${m.id}`} className={cx(String(m.id) === found && 'rounded-2xl ring-2 ring-border-focus-ring ring-offset-8 ring-offset-background-full', m.role === 'owner' && 'flex flex-col items-end')}>
+                <p className="mb-1.5 flex items-center gap-2 text-caption-1-medium text-text-secondary">
+                  {m.role === 'atlas' && (
+                    <span aria-hidden className="flex size-6 items-center justify-center rounded-full bg-background-secondary-default">
+                      <RiSparkling2Line className="size-3.5 text-accent-500" />
+                    </span>
+                  )}
+                  <span>
+                    {m.role === 'owner' ? 'Toi' : 'Atlas'} · <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
+                  </span>
                 </p>
                 {m.role === 'owner' ? (
-                  <p className="w-fit max-w-full whitespace-pre-wrap break-words rounded-2xl bg-background-secondary-default px-4 py-3 text-body-regular">{m.content}</p>
+                  <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-ee-md bg-background-secondary-default px-4 py-3 text-body-regular">{m.content}</p>
                 ) : (
                   <>
                     <Markdown>{m.content}</Markdown>
@@ -109,10 +122,15 @@ function Thread({ id, readOnly, desk, onAnswer }: { id: string; readOnly: boolea
                     )}
                   </>
                 )}
-              </li>
+              </Arrive>
             ))}
+            </Arrivals>
           </ol>
-          {run && <RunState run={run} busy="Atlas réfléchit" onChange={detail.reload} />}
+          {run && run.status !== 'Completed' && (
+            <div key={`${run.id} ${run.status}`} className="enter-item">
+              <RunState run={run} busy="Atlas réfléchit" onChange={detail.reload} />
+            </div>
+          )}
           <div ref={end} />
           {!readOnly && (
             <>
@@ -131,7 +149,8 @@ function Thread({ id, readOnly, desk, onAnswer }: { id: string; readOnly: boolea
 function ChatPage() {
   const { project } = useProject();
   const router = useRouter();
-  const wanted = useSearchParams().get('c');
+  const params = useSearchParams();
+  const wanted = params.get('c');
   const base = `/projects/${project.id}/chat`;
   const conversations = useApi<Conversation[]>(`/projects/${project.id}/conversations`);
   useLive(conversations.reload);
@@ -152,30 +171,20 @@ function ChatPage() {
   };
 
   return (
-    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem]">
+    <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_20rem] lg:grid-rows-[auto_1fr] 2xl:grid-cols-[17rem_minmax(0,1fr)_20rem] 2xl:gap-8">
       <Loaded {...conversations}>
         {(all) => {
           const current = wanted === 'new' ? undefined : (all.find((c) => c.id === wanted) ?? all[0]);
           return (
-            <div className="min-w-0">
+            <>
               {all.length > 0 && (
-                <div className="mb-6 flex flex-wrap items-center gap-3">
-                  <Select className="min-w-0 flex-1 basis-60" aria-label="Conversation" placeholder="Nouvelle conversation" selectedKey={current?.id ?? null} onSelectionChange={(k) => k && router.replace(`${base}?c=${k}`)}>
-                    {all.map((c) => (
-                      <SelectItem key={c.id} id={c.id}>
-                        {c.title}
-                      </SelectItem>
-                    ))}
-                  </Select>
-                  {!readOnly && current && (
-                    <Button variant="secondary" leadingIcon={RiAddLine} onClick={() => router.replace(`${base}?c=new`)}>
-                      Nouvelle conversation
-                    </Button>
-                  )}
+                <div className="min-w-0 lg:col-start-2 lg:row-start-1 2xl:sticky 2xl:top-6 2xl:col-start-1">
+                  <Conversations projectId={project.id} all={all} current={current?.id ?? null} readOnly={readOnly} />
                 </div>
               )}
+              <div className="mx-auto w-full min-w-0 max-w-3xl lg:col-start-1 lg:row-span-2 lg:row-start-1 2xl:col-start-2">
               {current ? (
-                <Thread key={current.id} id={current.id} readOnly={readOnly} desk={desk} onAnswer={onAnswer} />
+                <Thread key={current.id} id={current.id} found={params.get('m')} readOnly={readOnly} desk={desk} onAnswer={onAnswer} />
               ) : readOnly ? (
                 <p className="text-body-regular text-text-secondary">Aucune conversation dans ce projet archivé.</p>
               ) : (
@@ -185,11 +194,12 @@ function ChatPage() {
                   <Composer disabled={false} onSend={(content) => start('messages', { content })} />
                 </div>
               )}
-            </div>
+              </div>
+            </>
           );
         }}
       </Loaded>
-      <Panel title="Ce qui est décidé">
+      <Panel title="Ce qui est décidé" className="lg:col-start-2 lg:row-start-2 2xl:sticky 2xl:top-6 2xl:col-start-3 2xl:row-start-1 2xl:max-h-[calc(100dvh-3rem)] 2xl:overflow-y-auto">
         <Loaded data={desk.data} reload={desk.reload}>{({ items }) => <ItemsPanel items={items} readOnly={readOnly} onChange={desk.reload} />}</Loaded>
       </Panel>
     </div>

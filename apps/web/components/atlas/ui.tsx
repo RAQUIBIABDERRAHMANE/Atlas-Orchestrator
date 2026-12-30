@@ -65,7 +65,7 @@ export function Loaded<T>({ data, error, reload, children }: { data: T | undefin
 
 export function ProjectList({ projects }: { projects: Project[] }) {
   return (
-    <ul className="divide-y divide-separator-border">
+    <ul className="enter-list divide-y divide-separator-border">
       {projects.map((p) => (
         <li key={p.id}>
           <Link

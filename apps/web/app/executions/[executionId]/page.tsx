@@ -9,6 +9,7 @@ import { CommitList, FileList } from '@/components/atlas/runtime/files';
 import { canAsk, LaunchButton } from '@/components/atlas/runtime/launch';
 import { agentLine, ExecutionChip, ExecutionTime } from '@/components/atlas/runtime/list';
 import { ExecutionLog } from '@/components/atlas/runtime/log';
+import { SOURCE } from '@/components/atlas/run';
 import { Loaded, Panel, TEXT_LINK } from '@/components/atlas/ui';
 import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb';
 import { Button } from '@/components/base/buttons/button';
@@ -50,7 +51,7 @@ function Details({ execution: e }: { execution: Execution }) {
           <ul className="mt-2 flex flex-col gap-1 text-body-2-regular">
             {e.sources.map((s) => (
               <li key={s.origin + s.label} className="break-words">
-                Document : {s.label}
+                {SOURCE[s.origin]} : {s.label}
               </li>
             ))}
           </ul>
@@ -90,8 +91,9 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
   return (
     <>
       <Breadcrumb aria-label="Fil d’Ariane" className="mb-3">
-        <BreadcrumbItem href="/executions">Exécutions</BreadcrumbItem>
-        <BreadcrumbItem href={`/projects/${e.projectId}/executions`}>{e.projectName}</BreadcrumbItem>
+        <BreadcrumbItem href="/projects">Projets</BreadcrumbItem>
+        <BreadcrumbItem href={`/projects/${e.projectId}`}>{e.projectName}</BreadcrumbItem>
+        <BreadcrumbItem href={`/projects/${e.projectId}/executions`}>Exécutions</BreadcrumbItem>
         <BreadcrumbItem current>{`T-${e.taskNumber}, tentative ${e.attempt}`}</BreadcrumbItem>
       </Breadcrumb>
       <header className="mb-6">

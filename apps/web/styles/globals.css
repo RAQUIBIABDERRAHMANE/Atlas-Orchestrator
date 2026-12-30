@@ -32,6 +32,54 @@
   mix-blend-mode: normal;
 }
 
+/* A page arriving. CSS, so that it stays smooth while the page loads its data. One at a time: a project's own tab
+ * does not move inside a section that is already moving. */
+@keyframes enter-page {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes enter-page-still {
+  from {
+    opacity: 0;
+  }
+}
+.enter-page,
+.enter-item {
+  animation: enter-page 240ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+.enter-page:has(.enter-page) {
+  animation: none;
+}
+/* Rows arriving one after the other, when a list first shows. */
+.enter-list > * {
+  animation: enter-page 240ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+.enter-list > :nth-child(2) {
+  animation-delay: 40ms;
+}
+.enter-list > :nth-child(3) {
+  animation-delay: 80ms;
+}
+.enter-list > :nth-child(4) {
+  animation-delay: 120ms;
+}
+.enter-list > :nth-child(5) {
+  animation-delay: 160ms;
+}
+.enter-list > :nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .enter-page,
+  .enter-item,
+  .enter-list > * {
+    animation-name: enter-page-still;
+    animation-delay: 0ms;
+  }
+}
+
 @keyframes ai-chat-text-shimmer {
   from {
     background-position: 200% center;

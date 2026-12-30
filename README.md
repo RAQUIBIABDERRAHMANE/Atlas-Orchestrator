@@ -64,10 +64,11 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 
 | | |
 |---|---|
-| 💬 **Run a project from the chat** | Questions, documents, plan, commands, reviews: each one is a card with buttons. The other pages give the details. |
+| 💬 **Run a project from the chat** | Each project has its own conversations, with a search. Questions, documents, plan, commands, reviews: each one is a card with buttons. The other pages give the details. |
 | 📄 **Versioned documents** | PRD, architecture, data model, API, security, tests, deployment. Comment on a passage and compare versions. An approved version cannot change. |
-| 🗂️ **Plan and Kanban** | Milestones, epics and tasks with dependencies and acceptance criteria. |
+| 🗂️ **Kanban and plan** | The Kanban opens first: cards move by themselves as the work advances. Milestones, epics and tasks with dependencies and acceptance criteria. |
 | 🤖 **Several agents** | Claude Code and Codex, each task in its own Git branch and working copy. Live logs, stop, relaunch, pause. |
+| 🎓 **Skills for the agents** | Install instructions your agents can follow: from this PC, from a public GitHub address, or written by you. Atlas shows the files and warns about scripts before anything is installed. Claude Code and Codex get the same ones, in every project. |
 | 🔐 **Command approval** | Allow once, always allow that exact command in the project, or refuse with a note the agent receives. |
 | ✅ **Independent checks** | Your own commands, run on the exact commit under review, isolated by default. |
 | 🧩 **Conflict solving** | When two finished tasks contradict each other, an agent joins them, your checks verify the result, and you see what was kept of each side. It asks you when both goals cannot be kept. |
@@ -185,7 +186,7 @@ A command allowed for good can be withdrawn in the project's settings.
 <details>
 <summary><b>Backup, restore and export</b></summary>
 
-**Backups** are in `data/backups`, on this PC only. Atlas makes one a day while it is open and keeps the last 7; those you ask for are never removed. A backup holds everything in Atlas: conversations, documents, tasks, settings. It is not encrypted, and it does not hold your code, which is in each project's Git folder.
+**Backups** are in `data/backups`, on this PC only. Atlas makes one a day while it is open and keeps the last 7; those you ask for are never removed. A backup holds everything in Atlas: conversations, documents, tasks, skills, settings. It is not encrypted, and it does not hold your code, which is in each project's Git folder.
 
 **Restoring** checks the backup first, keeps a copy of the current data, then opens Atlas again with agents paused. Branches and commits are not changed: if Git is ahead of the restored data, Atlas continues beside the newer work. Stop the agents before you restore.
 
@@ -227,7 +228,7 @@ flowchart TB
 | `npm run smoke:agents` | One small real task with Claude Code and Codex. Uses a little of your subscriptions; run it after updating either tool |
 | `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription). With `-- all`: the whole project with both agents, a conflict made on purpose, then reviews and merge |
 
-On 30 December 2026: 338 automated tests and 210 browser checks passed.
+On 30 December 2026: 355 automated tests and 241 browser checks passed.
 
 ## Contributing
 
@@ -245,6 +246,7 @@ If you like Atlas, a star helps other people find it.
 - [x] Dashboard and metrics
 - [x] Whole project led from the chat, with command approval
 - [x] Hardening: crash and protection tests, backup, restore and export
+- [x] Skills for the agents, conversations inside each project, Kanban first
 - [ ] Antigravity CLI as a third agent
 
 ## License

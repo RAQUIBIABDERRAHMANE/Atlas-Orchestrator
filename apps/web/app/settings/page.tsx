@@ -1,5 +1,6 @@
 'use client';
 import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type SettingsDocument } from '@atlas/shared';
+import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Backups } from '@/components/atlas/backups';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
@@ -13,6 +14,7 @@ import { toast } from '@/components/base/toast/toast';
 import { EffortField, keepEffort, ModelField } from '@/components/atlas/runtime/options';
 import { api, useApi } from '@/lib/api';
 import { EFFORT, parseList } from '@/lib/labels';
+import { OVERVIEWS } from '@/lib/overviews';
 
 function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSaved: (s: SettingsDocument) => void }) {
   const [values, setValues] = useState(settings.values);
@@ -150,8 +152,20 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Réglages" />
       <Loaded {...settings}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
-      <div className="mt-6">
+      <div className="mt-6 flex flex-col gap-6">
         <Backups />
+        <Panel title="Tous les projets à la fois">
+          <ul className="grid gap-x-6 sm:grid-cols-2">
+            {OVERVIEWS.map((o) => (
+              <li key={o.href}>
+                <Link href={o.href} className="-mx-3 block rounded-xl px-3 py-2.5 outline-none transition-colors duration-150 hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                  <span className="block text-body-medium">{o.label}</span>
+                  <span className="block text-body-2-regular text-text-secondary">{o.detail}</span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Panel>
       </div>
     </>
   );

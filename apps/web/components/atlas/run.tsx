@@ -1,5 +1,5 @@
 'use client';
-import { isActive, modelLabel, type Run } from '@atlas/shared';
+import { isActive, modelLabel, type Run, type Source } from '@atlas/shared';
 import { RiErrorWarningLine, RiStopCircleLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
@@ -36,7 +36,7 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
     return (
       <div role="status" className="flex flex-wrap items-center gap-3 text-body-medium">
         <SpinnerGlyph size="sm" className="size-4 text-accent-500" />
-        <span>{run.status === 'Queued' ? RUN_STATUS.Queued : busy}</span>
+        <span className="agent-progress-loading-text">{run.status === 'Queued' ? RUN_STATUS.Queued : busy}</span>
         {run.startedAt && <Elapsed since={run.startedAt} />}
         <Button variant="secondary" size="xs" leadingIcon={RiStopCircleLine} disabled={pending} onClick={() => void act('cancel')}>
           Arrêter
@@ -57,6 +57,8 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
   );
 }
 
+export const SOURCE: Record<Source['origin'], string> = { document: 'Document', skill: 'Compétence' };
+
 /** Model, notices and sources behind something Atlas wrote. */
 export function RunDetails({ run }: { run: Run }) {
   return (
@@ -73,7 +75,7 @@ export function RunDetails({ run }: { run: Run }) {
         <ul className="mt-1 flex flex-col gap-0.5">
           {run.sources.map((s) => (
             <li key={s.origin + s.label} className="break-all">
-              Document : {s.label} <span className="font-mono">({s.checksum.slice(0, 8)})</span>
+              {SOURCE[s.origin]} : {s.label} <span className="font-mono">({s.checksum.slice(0, 8)})</span>
             </li>
           ))}
           <li>

@@ -1,13 +1,14 @@
 'use client';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
+import { Arrive } from '@/components/atlas/arrive';
 import { toast } from '@/components/base/toast/toast';
 import { messageOf } from '@/lib/api';
 
 /** One thing the owner can do. Folding it keeps what was typed in it. */
 export function DeskCard({ title, detail, open = true, children }: { title: string; detail?: string; open?: boolean; children: ReactNode }) {
   return (
-    <li aria-label={title}>
+    <Arrive aria-label={title}>
       <details open={open} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default">
         <summary className="cursor-pointer rounded-3xl px-5 py-4 text-headline-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
           {title}
@@ -15,7 +16,7 @@ export function DeskCard({ title, detail, open = true, children }: { title: stri
         </summary>
         <div className="px-5 pb-5">{children}</div>
       </details>
-    </li>
+    </Arrive>
   );
 }
 

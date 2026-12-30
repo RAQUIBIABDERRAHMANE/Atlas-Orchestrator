@@ -1,32 +1,33 @@
 'use client';
-import { RiBarChartBoxLine, RiChat3Line, RiCloseLine, RiFolder3Line, RiGitBranchLine, RiHistoryLine, RiHome5Line, RiMenuLine, RiMoonLine, RiRobot2Line, RiSettings3Line, RiSunLine, RiTerminalBoxLine } from '@remixicon/react';
+import { RiCloseLine, RiFolder3Line, RiHome5Line, RiMenuLine, RiMoonLine, RiPuzzle2Line, RiSettings3Line, RiSunLine } from '@remixicon/react';
+import { motion, MotionConfig } from 'motion/react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { I18nProvider } from 'react-aria-components';
 import { applyThemeWithTransition, useThemeMode } from '@/components/application/theme/theme-toggle';
 import { Button } from '@/components/base/buttons/button';
+import { Glide } from '@/components/atlas/glide';
 import { RuntimeStatus } from '@/components/atlas/runtime/pause';
 import { Toaster } from '@/components/base/toast/toast';
 import { connectLive } from '@/lib/live';
+import { OVERVIEWS } from '@/lib/overviews';
 import { cx } from '@/utils/cx';
 
 interface NavItem {
   href: string;
   label: string;
   icon: ComponentType<{ className?: string }>;
+  /** Pages reached from this one. */
+  also?: string[];
 }
 
+/** What belongs to a project is in the project. The pages over all projects are reached from the settings. */
 const NAV: NavItem[] = [
   { href: '/', label: 'Accueil', icon: RiHome5Line },
   { href: '/projects', label: 'Projets', icon: RiFolder3Line },
-  { href: '/conversations', label: 'Conversations', icon: RiChat3Line },
-  { href: '/agents', label: 'Agents', icon: RiRobot2Line },
-  { href: '/executions', label: 'Exécutions', icon: RiTerminalBoxLine },
-  { href: '/git', label: 'Git et espaces', icon: RiGitBranchLine },
-  { href: '/metrics', label: 'Mesures', icon: RiBarChartBoxLine },
-  { href: '/journal', label: 'Journal', icon: RiHistoryLine },
-  { href: '/settings', label: 'Réglages', icon: RiSettings3Line },
+  { href: '/skills', label: 'Compétences', icon: RiPuzzle2Line },
+  { href: '/settings', label: 'Réglages', icon: RiSettings3Line, also: OVERVIEWS.map((o) => o.href) },
 ];
 
 function ThemeButton() {
@@ -47,13 +48,17 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(connectLive, []);
+  const under = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // The board and the chat use the whole screen. Text stays in lines short enough to read.
+  const wide = /^\/projects\/[^/]+\/(tasks|chat)$/.test(pathname);
   return (
     <I18nProvider locale="fr-FR">
+      <MotionConfig reducedMotion="user">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-background-primary-default focus:px-3 focus:py-2 focus:text-body-medium">
         Aller au contenu
       </a>
       <div className="flex min-h-dvh flex-col lg:flex-row">
-        <aside className="border-separator-border bg-background-secondary-default max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-e">
+        <motion.aside layoutRoot layoutScroll className="border-separator-border bg-background-secondary-default max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-e">
           <div className="flex h-14 items-center justify-between ps-5 pe-3">
             <Link href="/" className="rounded-md text-title-3-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
               Atlas
@@ -75,8 +80,8 @@ export function Shell({ children }: { children: ReactNode }) {
           </div>
           <nav id="main-nav" aria-label="Navigation principale" className={cx('px-3 pb-4', !open && 'max-lg:hidden')}>
             <ul className="flex flex-col gap-0.5">
-              {NAV.map(({ href, label, icon: Icon }) => {
-                const active = href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+              {NAV.map(({ href, label, icon: Icon, also }) => {
+                const active = href === '/' ? pathname === '/' : under(href) || !!also?.some(under);
                 return (
                   <li key={href}>
                     <Link
@@ -84,12 +89,13 @@ export function Shell({ children }: { children: ReactNode }) {
                       aria-current={active ? 'page' : undefined}
                       onClick={() => setOpen(false)}
                       className={cx(
-                        'flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring',
-                        active ? 'bg-background-primary-default text-text-primary shadow-xs' : 'text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary',
+                        'relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-body-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring',
+                        active ? 'text-text-primary' : 'text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary',
                       )}
                     >
-                      <Icon className={cx('size-4.5 shrink-0', active ? 'text-accent-500' : 'text-foreground-icon-secondary')} />
-                      <span className="flex-1">{label}</span>
+                      {active && <Glide id="nav" className="inset-0 rounded-lg bg-background-primary-default shadow-xs" />}
+                      <Icon className={cx('relative size-4.5 shrink-0 transition-colors duration-150', active ? 'text-accent-500' : 'text-foreground-icon-secondary')} />
+                      <span className="relative flex-1">{label}</span>
                     </Link>
                   </li>
                 );
@@ -97,12 +103,13 @@ export function Shell({ children }: { children: ReactNode }) {
             </ul>
             <RuntimeStatus onOpen={() => setOpen(false)} />
           </nav>
-        </aside>
+        </motion.aside>
         <main id="content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-6 outline-none sm:px-8 lg:py-8">
-          <div className="mx-auto w-full max-w-5xl">{children}</div>
+          <div className={cx('mx-auto w-full', wide ? 'max-w-[110rem]' : 'max-w-5xl')}>{children}</div>
         </main>
       </div>
       <Toaster closeLabel="Fermer la notification" />
+      </MotionConfig>
     </I18nProvider>
   );
 }

@@ -3,6 +3,7 @@ import { type Attention, type AutopilotState, type ExecutionSummary, ownerMoves,
 import { RiFileCopyLine, RiPlayLine, RiStopCircleLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Arrive } from '@/components/atlas/arrive';
 import { TaskModal } from '@/components/atlas/plan/task-form';
 import { TaskContent } from '@/components/atlas/plan/task-parts';
 import { useProject } from '@/components/atlas/project-context';
@@ -106,7 +107,7 @@ export function AttentionCard({ attention: a, task, plan, projectId, refresh, on
   const { busy, act } = useAct(refresh);
   const back = task?.status === 'Blocked' ? ownerMoves(task)[0] : undefined;
   return (
-    <li aria-label={a.taskNumber ? `T-${a.taskNumber} ${a.title}` : a.title} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
+    <Arrive aria-label={a.taskNumber ? `T-${a.taskNumber} ${a.title}` : a.title} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
       <div className="flex flex-wrap items-start gap-3">
         <p className="min-w-0 flex-1 basis-60 break-words text-headline-semibold">
           {a.taskNumber && <span className="text-text-secondary">T-{a.taskNumber}</span>} {a.title}
@@ -146,7 +147,7 @@ export function AttentionCard({ attention: a, task, plan, projectId, refresh, on
         </div>
       )}
       {task && <TaskModal isOpen={editing} onOpenChange={setEditing} projectId={projectId} plan={plan} task={task} onSaved={refresh} />}
-    </li>
+    </Arrive>
   );
 }
 
@@ -154,7 +155,7 @@ export function ExecutionCard({ execution: e, refresh }: { execution: ExecutionS
   const [asking, setAsking] = useState(false);
   const { act } = useAct(refresh);
   return (
-    <li aria-label={`Agent sur T-${e.taskNumber}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
+    <Arrive aria-label={`Agent sur T-${e.taskNumber}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 basis-60 break-words text-headline-semibold">
           <span className="text-text-secondary">T-{e.taskNumber}</span> {e.taskTitle}
@@ -179,7 +180,7 @@ export function ExecutionCard({ execution: e, refresh }: { execution: ExecutionS
         pendingLabel="Arrêt…"
         onConfirm={async () => void (await act(() => api('POST', `/executions/${e.id}/cancel`)))}
       />
-    </li>
+    </Arrive>
   );
 }
 

@@ -68,25 +68,39 @@ function MoveForm({ task, to, close, onMoved }: { task: Task; to: Asking; close:
   );
 }
 
-/** Asks for what a move needs, then lets the server decide. */
-export function useMove(onMoved: () => unknown): { move: (task: Task, to: TaskStatus) => void; dialog: ReactNode } {
+/** A move the server has not confirmed yet. */
+export interface Ahead {
+  id: string;
+  to: TaskStatus;
+}
+
+/** Asks for what a move needs, then lets the server decide. `ahead` is shown meanwhile, and dropped at once if it refuses. */
+export function useMove(onMoved: () => unknown): { move: (task: Task, to: TaskStatus) => void; ahead: Ahead | null; dialog: ReactNode } {
   const [asking, setAsking] = useState<{ task: Task; to: Asking } | null>(null);
+  const [ahead, setAhead] = useState<Ahead | null>(null);
   const router = useRouter();
   const { id: projectId } = useParams<{ id: string }>();
   const move = (task: Task, to: TaskStatus) => {
     // An agent's work is accepted on its review page, next to its changes and checks.
     if (to === 'Done' && task.attempts && ownerMoves(task).includes(to)) return router.push(`/projects/${projectId}/tasks/${task.id}/review`);
     if ((to === 'Blocked' || to === 'Done' || to === 'Cancelled') && ownerMoves(task).includes(to)) return setAsking({ task, to });
+    const mine = { id: task.id, to };
+    const settle = () => setAhead((a) => (a === mine ? null : a));
+    if (ownerMoves(task).includes(to)) setAhead(mine);
     api('POST', `/tasks/${task.id}/move`, { version: task.version, to, ...(to === 'Blocked' && { reason: '-' }), ...(to === 'Done' && { evidence: '-' }) })
-      .catch((e: unknown) => toast('Déplacement refusé', { status: 'error', description: messageOf(e) }))
-      .then(onMoved);
+      .catch((e: unknown) => {
+        settle();
+        toast('Déplacement refusé', { status: 'error', description: messageOf(e) });
+      })
+      .then(onMoved)
+      .finally(settle);
   };
   const dialog = (
     <Modal isOpen={!!asking} onOpenChange={(open) => !open && setAsking(null)} size="md">
       {({ close }) => asking && <MoveForm {...asking} close={close} onMoved={onMoved} />}
     </Modal>
   );
-  return { move, dialog };
+  return { move, ahead, dialog };
 }
 
 /** The current status, and only the moves that are possible from it. */

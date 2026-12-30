@@ -26,7 +26,7 @@ export async function runtimeChecks({ page, base, repo, check, see, shot }) {
   await page.getByText('Ce qu’Atlas sait en faire').first().click();
   await shot('agents');
 
-  await page.goto(`${home}/tasks`);
+  await page.goto(`${home}/tasks/list`);
   const row = (n) => page.getByRole('listitem', { name: new RegExp(`^T-${n} `) });
   await page.getByRole('button', { name: 'Lancer les tâches prêtes (3)' }).click();
   await dialog.getByText('T-3 LENT').click();

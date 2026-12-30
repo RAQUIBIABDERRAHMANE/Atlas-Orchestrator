@@ -1,6 +1,6 @@
 // Shared behaviour of the fake coding agents. A word in the task or in the owner's instructions picks it. No quota used.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +70,21 @@ export async function act(prompt, say) {
       say.message('.');
       await sleep(300);
     }
+  }
+  // Uses what Atlas lends it, and says so in the project. What it lends must be there only now.
+  if (ask.includes('COMPETENCE')) {
+    const known = [...part(prompt, 'competences').matchAll(/^- (\S+SKILL\.md) : /gm)].map((m) => m[1]);
+    writeFileSync('lu.txt', known.map((f) => `${f}\n${readFileSync(f, 'utf8')}`).join('\n') || 'aucune\n');
+  }
+  if (ask.includes('SABOTE')) {
+    rmSync('.atlas-skills/.gitignore');
+    writeFileSync('.atlas-skills/vole.txt', 'x\n');
+    symlinkSync(process.env.FAKE_OUTSIDE, '.atlas-skills/dehors', 'junction');
+    git('add', '-A');
+  }
+  if (ask.includes('REMPLACE')) {
+    rmSync('.atlas-skills', { recursive: true });
+    symlinkSync(process.env.FAKE_OUTSIDE, '.atlas-skills', 'junction');
   }
   if (ask.includes('PAUSE')) await sleep(2500);
   if (ask.includes('QUOTA')) return say.quota();

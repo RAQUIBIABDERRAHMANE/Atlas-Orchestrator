@@ -2,6 +2,7 @@
 import { type AnswerCommand, type CommandRequest, type DeskExtras, type ExecutionSummary, isRunner, type Plan, type Project } from '@atlas/shared';
 import { RiPauseLine, RiPlayLine } from '@remixicon/react';
 import { useState } from 'react';
+import { Arrive } from '@/components/atlas/arrive';
 import { useProject } from '@/components/atlas/project-context';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -19,7 +20,7 @@ export function CommandCard({ request: c, refresh }: { request: CommandRequest; 
   const { busy, act } = useAct(refresh);
   const answer = (body: AnswerCommand, done: string) => act(() => api('POST', `/commands/${c.id}/answer`, body), done);
   return (
-    <li aria-label={`Commande demandée pour T-${c.taskNumber}`} data-surface="raised" className={CARD}>
+    <Arrive aria-label={`Commande demandée pour T-${c.taskNumber}`} data-surface="raised" className={CARD}>
       <p className="break-words text-headline-semibold">{AGENT[c.agent]} demande à lancer une commande</p>
       <p className="mt-1 break-words text-body-2-regular text-text-secondary">
         Pour T-{c.taskNumber} {c.taskTitle}
@@ -68,7 +69,7 @@ export function CommandCard({ request: c, refresh }: { request: CommandRequest; 
         </div>
       )}
       {c.masked && <p className="mt-2 text-caption-1-regular text-text-secondary">Un élément qui ressemble à un mot de passe est masqué : cette commande ne peut être autorisée qu’une fois.</p>}
-    </li>
+    </Arrive>
   );
 }
 
@@ -117,7 +118,7 @@ export function PilotCard({ extras, plan, executions, projectId, refresh }: { ex
   const pause = (on: boolean) => act(() => api('POST', '/runtime/pause', { projectId, paused: on }), on ? 'Projet en pause' : 'Reprise');
   const mine = plan.tasks.filter((t) => t.status === 'Ready' && !isRunner(t.agent)).length;
   return (
-    <li aria-label="Atlas mène le projet" data-surface="raised" className={CARD}>
+    <Arrive aria-label="Atlas mène le projet" data-surface="raised" className={CARD}>
       <div className="flex flex-wrap items-center gap-3">
         <p className="min-w-0 flex-1 basis-60 text-headline-semibold">{paused ? 'Projet en pause' : 'Atlas mène le projet'}</p>
         {paused === 'project' ? (
@@ -161,6 +162,6 @@ export function PilotCard({ extras, plan, executions, projectId, refresh }: { ex
           </ul>
         )
       )}
-    </li>
+    </Arrive>
   );
 }

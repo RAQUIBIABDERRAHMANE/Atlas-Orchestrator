@@ -207,6 +207,9 @@ export const AUDIT_ACTIONS = [
   'data.saved',
   'data.restored',
   'project.exported',
+  'skill.added',
+  'skill.updated',
+  'skill.removed',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /** What the history shows. */
@@ -246,6 +249,9 @@ export const ACTIONS: Record<AuditAction, string> = {
   'data.saved': 'Données sauvegardées',
   'data.restored': 'Données restaurées',
   'project.exported': 'Projet exporté',
+  'skill.added': 'Compétence ajoutée',
+  'skill.updated': 'Compétence modifiée',
+  'skill.removed': 'Compétence retirée',
   'execution.launched': 'Agent lancé',
   'execution.stopped': 'Arrêt demandé',
   'execution.ended': 'Travail d’un agent terminé',
@@ -263,7 +269,7 @@ export interface AuditEvent {
   at: string;
   actor: 'owner' | 'atlas';
   action: AuditAction;
-  objectType: 'project' | 'settings' | 'data' | 'item' | 'document' | 'plan' | 'milestone' | 'epic' | 'task' | 'execution' | 'command' | 'check' | 'review' | 'workspace' | 'runtime';
+  objectType: 'project' | 'settings' | 'data' | 'skill' | 'item' | 'document' | 'plan' | 'milestone' | 'epic' | 'task' | 'execution' | 'command' | 'check' | 'review' | 'workspace' | 'runtime';
   objectId: string;
   /** Name of the object when the event was recorded. */
   objectLabel: string;
@@ -311,7 +317,7 @@ export type RunStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancell
 export const isActive = (status: RunStatus) => status === 'Queued' || status === 'Running';
 
 export interface Source {
-  origin: 'document';
+  origin: 'document' | 'skill';
   label: string;
   /** SHA-256 of the whole source when it was read. */
   checksum: string;
@@ -369,8 +375,6 @@ export interface MessageHit {
   messageId: number;
   conversationId: string;
   conversationTitle: string;
-  projectId: string;
-  projectName: string;
   role: Message['role'];
   createdAt: string;
   /** Plain text; matches are between \u0001 and \u0002. */
@@ -378,6 +382,64 @@ export interface MessageHit {
 }
 export const sendMessageSchema = z.strictObject({ content: z.string().trim().min(1, 'Écris un message.').max(20_000, 'Message trop long (20 000 caractères au maximum).') });
 export const renameSchema = z.strictObject({ title: z.string().trim().min(1, 'Donne un titre.').max(120) });
+/** Ways of working that the owner gives to the coding agents, in every project. */
+export const SKILL_SOURCES = ['pc', 'github', 'own'] as const;
+export type SkillSource = (typeof SKILL_SOURCES)[number];
+export interface SkillFile {
+  path: string;
+  size: number;
+}
+/** What a skill holds, before or after it is installed. */
+export interface SkillContent {
+  name: string;
+  description: string;
+  files: SkillFile[];
+  /** Files that can run as programs. */
+  scripts: string[];
+  /** Asks for rights of its own. Atlas never grants them. */
+  asksForRights: boolean;
+  /** Its SKILL.md, whole. */
+  text: string;
+}
+export interface Skill {
+  id: string;
+  slug: string;
+  name: string;
+  description: string;
+  source: SkillSource;
+  origin: string | null;
+  fileCount: number;
+  size: number;
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface SkillDetail extends Skill, SkillContent {}
+/** A skill found in the folders of Claude Code or Codex on this PC. */
+export interface LocalSkill {
+  key: string;
+  name: string;
+  description: string;
+  folder: string;
+  installed: boolean;
+  /** Why it cannot be installed. */
+  problem: string | null;
+}
+/** What a GitHub address holds, as Atlas downloaded it. Nothing is installed yet. */
+export interface SkillPreview {
+  token: string;
+  repository: string;
+  commit: string;
+  skills: (Omit<SkillContent, 'text'> & { key: string; folder: string; text: string; installed: boolean; problem: string | null })[];
+}
+const skillName = z.string().trim().min(1, 'Donne un nom.').max(64, '64 caractères au maximum.').regex(/[\p{L}\p{N}]/u, 'Utilise au moins une lettre.');
+const skillDescription = z.string().trim().min(1, 'Dis quand l’agent doit l’utiliser.').max(1000, '1 000 caractères au maximum.');
+export const createSkillSchema = z.strictObject({ name: skillName, description: skillDescription, instructions: z.string().trim().min(1, 'Écris les instructions.').max(100_000, 'Texte trop long (100 000 caractères au maximum).') });
+export const updateSkillSchema = createSkillSchema.extend({ version: z.number().int().positive() });
+export const installLocalSkillSchema = z.strictObject({ key: z.string().min(1).max(100) });
+export const previewSkillsSchema = z.strictObject({ url: z.string().trim().min(1, 'Colle une adresse GitHub.').max(500) });
+export const installSkillsSchema = z.strictObject({ token: z.uuid(), keys: z.array(z.string().max(500)).min(1, 'Choisis au moins une compétence.').max(100) });
+
 export const searchSchema = z.object({ q: z.string().trim().min(1).max(200) });
 
 export const ITEM_KINDS = ['decision', 'assumption', 'question'] as const;

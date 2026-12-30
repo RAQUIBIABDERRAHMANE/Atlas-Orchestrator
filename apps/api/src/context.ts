@@ -15,7 +15,7 @@ export const sha256 = (text: string) => createHash('sha256').update(text).digest
 const TAGS = [
   'projet', 'recapitulatif_confirme', 'documents_en_attente', 'decisions_confirmees', 'hypotheses_confirmees', 'questions_ouvertes', 'propositions_non_confirmees', 'ecarte_par_le_proprietaire',
   'reponses_du_proprietaire', 'documents_approuves', 'etat_du_projet', 'proposition_a_refaire', 'conversation', 'version_actuelle', 'plan_actuel', 'message_du_proprietaire', 'consignes_du_proprietaire',
-  'tache_approuvee', 'tentatives_precedentes', 'verifications_du_projet', 'verifications_echouees', 'conflit', 'revues_du_proprietaire',
+  'tache_approuvee', 'tentatives_precedentes', 'verifications_du_projet', 'verifications_echouees', 'conflit', 'revues_du_proprietaire', 'competences',
 ] as const;
 const ANY_TAG = new RegExp(`<(?=\\s*/?\\s*(?:${TAGS.join('|')}))`, 'gi');
 

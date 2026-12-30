@@ -13,7 +13,9 @@ import { chatChecks } from './chat.mjs';
 import { conflictChecks } from './conflict.mjs';
 import { pilotChecks } from './pilot.mjs';
 import { reviewChecks } from './review.mjs';
+import { motionChecks } from './motion.mjs';
 import { runtimeChecks } from './runtime.mjs';
+import { prepareSkills, skillsChecks } from './skills.mjs';
 
 const root = path.resolve(import.meta.dirname, '../..');
 const shots = process.argv[2] && path.resolve(process.argv[2]);
@@ -25,8 +27,12 @@ const repo = path.join(temp, 'repo');
 mkdirSync(repo);
 writeFileSync(path.join(repo, 'README.md'), '# Démo\n');
 for (const args of [['init', '-q', '-b', 'main'], ['add', '.'], ['-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-qm', 'init']]) execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
+const [skillsHome, github] = [path.join(temp, 'home'), path.join(temp, 'github')];
+prepareSkills(skillsHome, github);
 const env = {
   ...process.env,
+  ATLAS_SKILLS_HOME: skillsHome,
+  ATLAS_GITHUB_URL: github.replaceAll('\\', '/'),
   ATLAS_WEB_PORT: webPort,
   ATLAS_API_PORT: apiPort,
   ATLAS_DIST_DIR: '.next-smoke',
@@ -102,7 +108,9 @@ run: try {
   const pilot = () => pilotChecks(tools);
   const conflict = () => conflictChecks(tools);
   const backup = () => backupChecks(tools);
-  const only = { backup, pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
+  const skills = () => skillsChecks(tools);
+  const motion = () => motionChecks({ ...tools, browser, shots });
+  const only = { backup, skills, motion, pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
   if (only) {
     await only();
     // Atlas opens again in the middle of that one: requests fail meanwhile.
@@ -249,6 +257,9 @@ run: try {
   await page.getByRole('button', { name: 'Lancer la proposition' }).click();
   check('planning is shown', await see('Atlas prépare le plan.'));
   check('the plan waits for approval', await page.getByText('Atlas a proposé 3 tâches').first().waitFor({ timeout: 30_000 }).then(() => true, () => false));
+  check('the board shows what waits for approval', await page.getByText('3 tâches à approuver').waitFor().then(() => page.getByRole('group', { name: 'En réserve', exact: true }).getByRole('group', { name: /^T-1 / }).isVisible(), () => false));
+  await shot('kanban-proposed');
+  await page.getByRole('link', { name: 'Lire et choisir' }).click();
   const task = (n) => page.getByRole('listitem', { name: new RegExp(`^T-${n} `) });
   // Prerequisites are numbered first: T-1 hosting, T-2 database, T-3 display.
   await task(2).getByText('Contenu').click();
@@ -339,8 +350,10 @@ run: try {
   check('progress shows how it is counted', await see('1 terminée ÷ 3 tâches non annulées'));
   await shot('project-progress');
   await tabs.getByRole('link', { name: 'Tâches' }).click();
-  await task(1).waitFor();
+  await page.waitForURL(/\/tasks$/);
   const planUrl = page.url();
+  await page.getByRole('link', { name: 'Plan', exact: true }).click();
+  await task(1).waitFor();
   await page.getByRole('button', { name: 'Épic', exact: true }).click();
   await page.getByRole('textbox', { name: 'Titre' }).fill('Finitions');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
@@ -358,6 +371,8 @@ run: try {
   await page.getByRole('button', { name: 'Supprimer' }).click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Supprimer' }).click();
   await page.waitForURL(planUrl);
+  check('after a deletion, the board opens', await card(4).waitFor().then(() => true, () => false));
+  await page.goto(`${planUrl}/list`);
   await task(4).waitFor();
   check('a task can be deleted', (await task(5).count()) === 0);
   await page.getByRole('button', { name: 'Compléter avec Atlas' }).click();
@@ -374,13 +389,24 @@ run: try {
   await fromChat();
   await pilot();
   await conflict();
+  await skills();
+  await motion();
 
-  await page.goto(`${base}/conversations`);
+  const chatUrl = planUrl.replace(/tasks$/, 'chat');
+  await page.goto(chatUrl);
+  await page.getByRole('button', { name: 'Nouvelle conversation' }).click();
+  await see('Explique ton projet à Atlas');
   await page.getByRole('textbox', { name: 'Chercher dans les messages' }).fill('sqlite prepare');
   await page.locator('mark').first().waitFor();
   await shot('search');
-  await page.getByRole('main').getByRole('link').first().click();
+  await page.getByRole('list', { name: 'Messages trouvés' }).getByRole('link').first().click();
   check('a search result opens its conversation', await see('Bien reçu.'));
+  await page.goto(`${base}/conversations`);
+  check('the old page of conversations leads to the projects', /\/projects$/.test(page.url()));
+  await page.goto(`${base}/settings`);
+  check('the pages over all projects are in the settings', await page.getByRole('main').getByRole('link', { name: /Exécutions/ }).isVisible().catch(() => false));
+  await page.goto(chatUrl);
+  await see('Bien reçu.');
   check('scripts in answers do not run', (await page.title()) !== 'pirate');
 
   await page.goto(base);
@@ -405,23 +431,22 @@ run: try {
     return (Math.max(text, card) + 0.05) / (Math.min(text, card) + 0.05);
   });
   check(`dark secondary text is readable (${contrast.toFixed(1)}:1)`, contrast >= 4.5);
-  await page.goto(`${planUrl}/board`);
+  await page.goto(planUrl);
   await page.getByText('T-1').first().waitFor();
   await shot('kanban-dark');
   await page.goto(base);
   await page.setViewportSize({ width: 390, height: 800 });
   await shot('home-mobile');
-  await page.goto(`${base}/conversations`);
-  await page.getByRole('main').getByRole('link').first().click();
+  await page.goto(chatUrl);
   await see('Bien reçu.');
   await shot('chat-mobile');
   check('chat fits a phone', await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
-  for (const url of ['/', '/projects', '/conversations', '/settings', '/journal']) {
+  for (const url of ['/', '/projects', '/skills', '/settings', '/journal']) {
     await page.goto(base + url);
     await page.waitForTimeout(400);
     check(`${url} fits a phone`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
-  for (const [name, url] of [['plan', planUrl], ['kanban', `${planUrl}/board`], ['milestones', planUrl.replace(/tasks$/, 'milestones')]]) {
+  for (const [name, url] of [['plan', `${planUrl}/list`], ['kanban', planUrl], ['milestones', planUrl.replace(/tasks$/, 'milestones')]]) {
     await page.goto(url);
     await page.getByText(name === 'milestones' ? 'Date cible' : 'T-1').first().waitFor();
     await shot(`${name}-mobile`);

@@ -41,7 +41,7 @@
 - Done is reached from In Review or Testing, with evidence or an override with its reason. The allowed moves are in `packages/shared` and again in a database trigger; a test compares them.
 - Moving a task by hand records what the owner did. No agent is launched before phase 4.
 - Tasks that were once approved are cancelled, not deleted. Numbers (T-12) are never reused.
-- Kanban: ReUI component on dnd-kit. The status list on each card is the main way to move it (keyboard, phone); dragging is a shortcut.
+- Kanban: ReUI component on dnd-kit, and the first view of a project's tasks. The status list on each card is the main way to move it (keyboard, phone); dragging is a shortcut.
 - Progress = tasks Done ÷ tasks not Cancelled, shown with its counts.
 
 ## 2026-12-28 — Phase 4 choices (made while building, open to change)
@@ -146,3 +146,13 @@
 - **An export is for reading.** Agents' detailed logs are left out, and it says so. Its times carry their offset.
 - **Not covered:** backups are on the same disk as the data and are not encrypted. A broken disk loses both.
 - **The PC's own hour.** Node's time zone rules were older than Windows' for some countries. When they disagree, Atlas starts with the hour of Windows.
+
+## 2026-12-30 — Navigation, skills and movement (asked by the owner)
+- **Everything about a project is in the project.** The sidebar keeps the home page, the projects, the skills and the settings. Conversations exist only inside their project, with their search. The views over all projects (agents, executions, copies, metrics, journal) stay reachable from the settings.
+- **The Kanban opens first;** the plan as a list is the second view.
+- **Skills are lent by Atlas, for all projects.** Before each session Atlas copies them into the task's copy, in `.atlas-skills`, a folder Git ignores, and lists them in the instructions. It takes them back when the session ends. The programs' own skill folders are not used, because Atlas starts them without the PC's personal settings: a skill then works the same with Claude Code and Codex, and only the installed ones are used.
+- **A skill gives no extra right.** Its scripts follow the same command rules as anything else. If the project itself has a folder named `.atlas-skills`, Atlas leaves it alone and lends nothing.
+- **Where they come from:** this PC, a public GitHub address, or the owner's own text. From GitHub, Atlas first shows the files and the scripts, and installs the exact version shown. Installed skills do not follow later changes at their source.
+- **Limits:** 500 files and 8 MB for one skill, 40 MB in all. A skill that contains links to other places is refused. Private repositories are not supported.
+- **Movement** answers an action or shows where something went, and lasts about 0.3 s at most. The page arrives once; what changes inside does not play it again. Windows' setting for fewer animations is respected.
+- **Animate UI is not used:** it needs a newer version of the animation library, and its licence adds a restriction to MIT. The same movements are made with `motion`, already installed.

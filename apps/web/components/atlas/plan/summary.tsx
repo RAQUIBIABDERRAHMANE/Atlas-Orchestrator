@@ -33,7 +33,7 @@ export function PlanSummary({ projectId }: { projectId: string }) {
                   const n = tasks.filter((t) => t.status === s).length;
                   return n > 0 && (
                     <li key={s}>
-                      <Link href={`/projects/${projectId}/tasks/board`} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+                      <Link href={`/projects/${projectId}/tasks`} className="rounded-full outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                         <Chip variant="caption" color={TASK_STATUS[s].color}>{`${TASK_STATUS[s].label} : ${n}`}</Chip>
                       </Link>
                     </li>

@@ -1,4 +1,4 @@
-import type { Agent, Attention, CheckStatus, DocumentStatus, EventType, ExecutionStatus, ItemKind, ItemStatus, ProjectStatus, RepositoryState, ReviewResult, RunStatus, Signal, Task, TaskStatus, Verdict } from '@atlas/shared';
+import type { Agent, Attention, CheckStatus, DocumentStatus, EventType, ExecutionStatus, ItemKind, ItemStatus, ProjectStatus, RepositoryState, ReviewResult, RunStatus, Signal, SkillSource, Task, TaskStatus, Verdict } from '@atlas/shared';
 import { AGENT_LABELS } from '@atlas/shared';
 import type { ChipColor } from '@/components/base/badges/chip';
 
@@ -107,6 +107,9 @@ export const EFFORT: Record<string, string> = { low: 'faible', medium: 'moyen', 
 
 export { ACTIONS } from '@atlas/shared';
 
+/** Where an installed skill comes from. */
+export const SKILL_SOURCE: Record<SkillSource, string> = { pc: 'De ce PC', github: 'De GitHub', own: 'Écrite par toi' };
+
 export const FIELDS: Record<string, string> = {
   command: 'Commande',
   remembered: 'Pour tout le projet',
@@ -176,6 +179,8 @@ export const FIELDS: Record<string, string> = {
   feedback: 'Retour',
   exceptions: 'Ce qui manquait',
   files: 'Fichiers',
+  skillSource: 'Provenance',
+  origin: 'Adresse',
   entries: 'Éléments',
   stallMinutes: 'Alerte de silence (minutes)',
   checkTimeoutMinutes: 'Durée maximale d’une vérification (minutes)',
@@ -193,6 +198,7 @@ export function formatValue(field: string, value: unknown): string {
   if (field === 'size') return SIZE[value as 'S'] ?? String(value);
   if (field === 'risk') return RISK[value as 'low'] ?? String(value);
   if (field === 'targetDate') return formatDay(String(value));
+  if (field === 'skillSource') return SKILL_SOURCE[value as SkillSource] ?? String(value);
   if (field === 'itemStatus') return ITEM_STATUS[value as ItemStatus] ?? String(value);
   if (field === 'kind') return ITEM_KIND[value as ItemKind] ?? String(value);
   if (/effort$/i.test(field)) return EFFORT[String(value)] ?? String(value);

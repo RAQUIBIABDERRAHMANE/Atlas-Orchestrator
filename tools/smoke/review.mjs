@@ -105,7 +105,7 @@ export async function reviewChecks({ page, base, repo, check, shot }) {
   await page.getByRole('button', { name: 'Annuler ces modifications' }).click();
   await alert.getByRole('button', { name: 'Annuler les modifications' }).click();
   await page.getByText(/La copie contient des modifications/).waitFor({ state: 'detached' });
-  await page.goto(`${home}/tasks`);
+  await page.goto(`${home}/tasks/list`);
   await page.getByRole('button', { name: /Statut de T-1\b/ }).click();
   await page.getByRole('option', { name: 'Terminée' }).click();
   await page.waitForURL(/\/review$/);

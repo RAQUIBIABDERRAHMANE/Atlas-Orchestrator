@@ -1,6 +1,7 @@
 'use client';
 import { type Attention, type DeskExtras, type DiscoveryItem, type DocumentSummary, type ExecutionPage, isActive, type Message, type Plan, type Task } from '@atlas/shared';
 import { useCallback, useMemo, useState } from 'react';
+import { Arrivals, Arrive } from '@/components/atlas/arrive';
 import { Loaded } from '@/components/atlas/ui';
 import { useApi, usePolling } from '@/lib/api';
 import { type Card, cardsOf, type DeskState } from '@/lib/cards';
@@ -50,9 +51,9 @@ function Cards({ projectId, state, refresh, messages, talk, replying }: { projec
       case 'writing': return <WritingCard key={c.key} what={c.what} run={c.run} next={c.next} projectId={projectId} refresh={refresh} />;
       case 'execution': return <ExecutionCard key={c.key} execution={c.execution} refresh={refresh} />;
       case 'conflict': return (
-        <li key={c.key} aria-label={`Conflit de T-${c.task.number}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
+        <Arrive key={c.key} aria-label={`Conflit de T-${c.task.number}`} data-surface="raised" className="rounded-3xl border border-border-button-default bg-background-primary-default p-5">
           <Conflict conflict={c.conflict} version={c.task.version} pilot={state.extras.autopilot.on} refresh={refresh} onReview={() => setReview(c.task)} />
-        </li>
+        </Arrive>
       );
       case 'questions': return <QuestionsCard key={c.key} items={c.items} talk={talk} waiting={replying} refresh={refresh} />;
       case 'items': return <ItemsCard key={c.key} items={c.items} projectId={projectId} refresh={refresh} />;
@@ -69,7 +70,9 @@ function Cards({ projectId, state, refresh, messages, talk, replying }: { projec
     <>
       {cards.length > 0 && (
         <section aria-label="À toi de jouer">
-          <ul className="flex flex-col gap-4">{cards.map(draw)}</ul>
+          <ul className="flex flex-col gap-4">
+            <Arrivals>{cards.map(draw)}</Arrivals>
+          </ul>
         </section>
       )}
       {review && <ReviewWindow task={review} refresh={refresh} onClose={() => setReview(null)} />}

@@ -111,11 +111,14 @@ describe('chat', () => {
 
   it('searches messages without accents and survives query syntax', async () => {
     const app = await startApp();
-    const { say } = await project(app);
+    const { say, id } = await project(app);
+    const other = await project(app);
     await say('La synchronisation différée est reportée');
-    const find = async (q: string) => (await app.call('GET', `/api/conversations/search?q=${encodeURIComponent(q)}`)).body;
+    const find = async (q: string, where = id) => (await app.call('GET', `/api/projects/${where}/conversations/search?q=${encodeURIComponent(q)}`)).body;
     const hits = await find('differee reportee');
-    expect(hits[0]).toMatchObject({ projectName: 'Recettes', snippet: expect.stringContaining('\u0001différée\u0002') });
+    expect(hits[0]).toMatchObject({ snippet: expect.stringContaining('\u0001différée\u0002') });
+    // Each project finds its own conversations only.
+    expect(await find('differee reportee', other.id)).toEqual([]);
     expect(await find('introuvable')).toEqual([]);
     expect(await find('"* OR (')).toEqual([]);
   });

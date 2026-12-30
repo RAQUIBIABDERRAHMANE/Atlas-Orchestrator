@@ -3,13 +3,14 @@ import { isActive, type Plan, type Task } from '@atlas/shared';
 import { RiAddLine, RiDeleteBinLine, RiEditLine, RiQuillPenLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useState } from 'react';
+import { Glide } from '@/components/atlas/glide';
 import { useProject } from '@/components/atlas/project-context';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
 import { RunDetails, RunState } from '@/components/atlas/run';
 import { LaunchReady } from '@/components/atlas/runtime/launch';
 import { Loaded, Panel } from '@/components/atlas/ui';
 import { Chip } from '@/components/base/badges/chip';
-import { Button } from '@/components/base/buttons/button';
+import { Button, ButtonLink } from '@/components/base/buttons/button';
 import { IconButton } from '@/components/atlas/icon-button';
 import { Checkbox } from '@/components/base/checkbox/checkbox';
 import { AlertDialog, Modal, ModalBody, ModalFooter, ModalHeader } from '@/components/base/modal/modal';
@@ -69,7 +70,7 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
   const [open, setOpen] = useState<'propose' | 'task' | 'approve' | 'discard' | null>(null);
   const [epicId, setEpicId] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
-  const { move, dialog } = useMove(reload);
+  const { move, ahead, dialog } = useMove(reload);
   const active = !!plan.data?.run && isActive(plan.data.run.status);
   usePolling(active, reload);
   useLive(reload);
@@ -92,7 +93,8 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
       {(data) => {
         const { tasks, epics, run, proposalBlocker } = data;
         const waiting = tasks.filter((t) => t.status === 'Backlog');
-        const chosen = waiting.filter((t) => picked.has(t.id));
+        // The board has no boxes to tick: it approves everything that waits, and the list lets the owner choose.
+        const chosen = view === 'board' ? waiting : waiting.filter((t) => picked.has(t.id));
         const fresh = run?.status === 'Completed' ? tasks.filter((t) => t.runId === run.id && t.deletable && t.version === 1) : [];
         const pick = (ids: string[], on: boolean) => setPicked((p) => new Set(on ? [...p, ...ids] : [...p].filter((id) => !ids.includes(id))));
         const row = (t: Task, i: number, all: Task[]) => (
@@ -128,9 +130,10 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
           <>
             <div className="mb-4 flex flex-wrap items-center gap-3">
               <nav aria-label="Affichage du plan" className="flex rounded-xl bg-background-secondary-default p-1">
-                {([['list', 'Plan', `${base}/tasks`], ['board', 'Kanban', `${base}/tasks/board`]] as const).map(([id, label, href]) => (
-                  <Link key={id} href={href} aria-current={view === id ? 'page' : undefined} className={cx('rounded-lg px-3 py-1.5 text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring', view === id ? 'bg-background-primary-default text-text-primary' : 'text-text-secondary hover:text-text-primary')}>
-                    {label}
+                {([['board', 'Kanban', `${base}/tasks`], ['list', 'Plan', `${base}/tasks/list`]] as const).map(([id, label, href]) => (
+                  <Link key={id} href={href} aria-current={view === id ? 'page' : undefined} className={cx('relative rounded-lg px-3 py-1.5 text-body-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring', view === id ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary')}>
+                    {view === id && <Glide id="plan-view" className="inset-0 rounded-lg bg-background-primary-default" />}
+                    <span className="relative">{label}</span>
                   </Link>
                 ))}
               </nav>
@@ -185,12 +188,25 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
                 </Button>
               </div>
             )}
+            {!readOnly && view === 'board' && waiting.length > 0 && (
+              <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-3">
+                <p className="ps-1 text-body-medium">{plural(waiting.length, 'tâche')} à approuver</p>
+                <div className="ml-auto flex flex-wrap gap-2">
+                  <ButtonLink size="small" variant="secondary" href={`${base}/tasks/list`}>
+                    Lire et choisir
+                  </ButtonLink>
+                  <Button size="small" onClick={() => setOpen('approve')}>
+                    Approuver tout le plan
+                  </Button>
+                </div>
+              </div>
+            )}
             {!tasks.length && !epics.length ? (
               <Panel>
                 <p className="text-body-regular text-text-secondary">Le plan est vide. Atlas peut le proposer à partir de tes documents approuvés, ou tu peux ajouter tes tâches toi-même.</p>
               </Panel>
             ) : view === 'board' ? (
-              <Board plan={data} projectId={project.id} readOnly={readOnly} onMove={move} />
+              <Board plan={data} projectId={project.id} readOnly={readOnly} ahead={ahead} onMove={move} />
             ) : (
               <div className="flex flex-col gap-4">
                 {groupByEpic(data).map(({ epic, tasks: some }, i) => {

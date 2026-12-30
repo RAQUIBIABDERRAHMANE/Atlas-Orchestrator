@@ -58,9 +58,9 @@ export class Chat {
     runs.handle('chat', this.handler);
   }
 
-  list(projectId?: string): Conversation[] {
-    if (projectId) this.projects.get(projectId);
-    return this.db.sql.prepare(`${CONVERSATION} WHERE ?1 IS NULL OR c.project_id = ?1 ORDER BY c.updated_at DESC, c.rowid DESC`).all(projectId ?? null).map(toConversation);
+  list(projectId: string): Conversation[] {
+    this.projects.get(projectId);
+    return this.db.sql.prepare(`${CONVERSATION} WHERE c.project_id = ? ORDER BY c.updated_at DESC, c.rowid DESC`).all(projectId).map(toConversation);
   }
 
   create(projectId: string): Conversation {
@@ -132,23 +132,22 @@ export class Chat {
     this.runs.enqueue({ kind: 'chat', projectId: conversation.projectId, conversationId: id, messageId: Number(lastInsertRowid) }, now);
   }
 
-  search(q: string): MessageHit[] {
+  search(projectId: string, q: string): MessageHit[] {
+    this.projects.get(projectId);
     const words = q.match(/[\p{L}\p{N}]+/gu);
     if (!words) return [];
     return this.db.sql
       .prepare(
-        `SELECT m.id, m.role, m.created_at, c.id AS conversation_id, c.title, p.id AS project_id, p.name AS project_name,
+        `SELECT m.id, m.role, m.created_at, c.id AS conversation_id, c.title,
            snippet(messages_fts, 0, char(1), char(2), '…', 24) AS snippet
-         FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id JOIN projects p ON p.id = c.project_id
-         WHERE messages_fts MATCH ? ORDER BY m.id DESC LIMIT 50`,
+         FROM messages_fts JOIN messages m ON m.id = messages_fts.rowid JOIN conversations c ON c.id = m.conversation_id
+         WHERE messages_fts MATCH ? AND c.project_id = ? ORDER BY m.id DESC LIMIT 50`,
       )
-      .all(words.map((w) => `"${w}"*`).join(' '))
+      .all(words.map((w) => `"${w}"*`).join(' '), projectId)
       .map((r) => ({
         messageId: r.id as number,
         conversationId: r.conversation_id as string,
         conversationTitle: r.title as string,
-        projectId: r.project_id as string,
-        projectName: r.project_name as string,
         role: r.role as MessageHit['role'],
         createdAt: r.created_at as string,
         snippet: r.snippet as string,
@@ -300,14 +299,6 @@ const Id = () => Param('id', ParseUUIDPipe);
 export class ChatController {
   constructor(@Inject(Chat) private readonly chat: Chat) {}
 
-  @Get('conversations')
-  all() {
-    return this.chat.list();
-  }
-  @Get('conversations/search')
-  search(@Query(new ZodPipe(searchSchema)) { q }: { q: string }) {
-    return this.chat.search(q);
-  }
   @Get('conversations/:id')
   detail(@Id() id: string) {
     return this.chat.detail(id);
@@ -327,6 +318,10 @@ export class ChatController {
   @Get('projects/:id/conversations')
   list(@Id() id: string) {
     return this.chat.list(id);
+  }
+  @Get('projects/:id/conversations/search')
+  search(@Id() id: string, @Query(new ZodPipe(searchSchema)) { q }: { q: string }) {
+    return this.chat.search(id, q);
   }
   @Post('projects/:id/conversations')
   create(@Id() id: string) {
