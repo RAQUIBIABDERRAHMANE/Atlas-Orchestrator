@@ -130,3 +130,19 @@
 - One conflict at a time in a project, because each solution changes what the others meet. At most 5 attempts started by Atlas on one conflict.
 - **Fewer conflicts.** Two tasks whose text names the same file do not run together. Atlas cannot foresee a shared file that no task names.
 - Refusing a task also takes out the solutions built on it.
+
+## 2026-12-30 — Protections tried with simulated attacks
+- **Blocked before it happens:** pushing, committing, switching or deleting branches, publishing, changing the PC, reaching Atlas's address in a command, any tool outside the list, and paths outside the copy, also through a folder link.
+- **Seen after the attempt, not prevented:** a program that the owner allowed and that moves the main branch or changes Git's settings. The task shows it before the review, and nothing is recorded when the settings changed.
+- **A check started by Claude Code is isolated,** because the agent may have changed what it runs. If this PC cannot isolate, it becomes a question. A check whose isolation the owner turned off runs as they chose.
+- **Preparing a copy** is a question when an agent changed what it would run, and that work is not in the owner's branch.
+- **Not controllable by Atlas:** a program running with the owner's rights can do what the owner can, including answering Atlas in their place. Atlas has no login that such a program could not read. That is why these programs are isolated or asked for.
+
+## 2026-12-30 — Backup, restore and export
+- **A backup is one file with all of Atlas's data.** It gets its name only once it is complete and readable. One a day while Atlas is open, 7 kept; copies the owner asked for, copies made before an update and copies made before a restore are never removed by Atlas.
+- **Restoring** refuses a damaged file, a file from a newer Atlas or from another edition, and waits for running agents. The backup is checked and brought up to date beside the data, then replaces them while nothing is open. The data it replaces are kept. A crash at any point leaves either the old data or the restored ones.
+- **Atlas starts paused after a restore,** because agents would otherwise go on by themselves from an older state.
+- **Git is not restored.** Branches can then hold later work that Atlas no longer knows. Atlas uses new names beside them, and before it puts a task's copy back it names the later commits `<branch>-recent-<commit>`.
+- **An export is for reading.** Agents' detailed logs are left out, and it says so. Its times carry their offset.
+- **Not covered:** backups are on the same disk as the data and are not encrypted. A broken disk loses both.
+- **The PC's own hour.** Node's time zone rules were older than Windows' for some countries. When they disagree, Atlas starts with the hour of Windows.

@@ -1,4 +1,5 @@
-import type { Agent, Attention, AuditAction, CheckStatus, DocumentStatus, EventType, ExecutionStatus, ItemKind, ItemStatus, ProjectStatus, RepositoryState, ReviewResult, RunStatus, Signal, Task, TaskStatus, Verdict } from '@atlas/shared';
+import type { Agent, Attention, CheckStatus, DocumentStatus, EventType, ExecutionStatus, ItemKind, ItemStatus, ProjectStatus, RepositoryState, ReviewResult, RunStatus, Signal, Task, TaskStatus, Verdict } from '@atlas/shared';
+import { AGENT_LABELS } from '@atlas/shared';
 import type { ChipColor } from '@/components/base/badges/chip';
 
 export const STATUS: Record<ProjectStatus, { label: string; color: ChipColor }> = {
@@ -37,7 +38,7 @@ export const TASK_STATUS: Record<TaskStatus, { label: string; color: ChipColor }
   Cancelled: { label: 'Annulée', color: 'neutral' },
 };
 export const PRIORITY: Record<Task['priority'], string> = { P0: 'P0 · indispensable', P1: 'P1 · important', P2: 'P2 · plus tard' };
-export const AGENT: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', owner: 'Toi' };
+export const AGENT = AGENT_LABELS;
 export const SIZE: Record<NonNullable<Task['size']>, string> = { S: 'Petite', M: 'Moyenne', L: 'Grande' };
 export const RISK: Record<NonNullable<Task['risk']>, string> = { low: 'Faible', medium: 'Moyen', high: 'Élevé' };
 
@@ -104,51 +105,7 @@ export const ITEM_KIND: Record<ItemKind, string> = { decision: 'Décision', assu
 const ITEM_STATUS: Record<ItemStatus, string> = { proposed: 'proposé', confirmed: 'confirmé', dismissed: 'écarté' };
 export const EFFORT: Record<string, string> = { low: 'faible', medium: 'moyen', high: 'élevé', xhigh: 'très élevé', max: 'maximal' };
 
-export const ACTIONS: Record<AuditAction, string> = {
-  'project.created': 'Projet créé',
-  'project.updated': 'Projet modifié',
-  'project.archived': 'Projet archivé',
-  'project.reopened': 'Projet rouvert',
-  'item.decided': 'Élément tranché',
-  'document.saved': 'Nouvelle version',
-  'document.submitted': 'Envoyé en relecture',
-  'document.returned': 'Remis en brouillon',
-  'document.approved': 'Document approuvé',
-  'document.rejected': 'Version refusée',
-  'plan.proposed': 'Plan proposé',
-  'plan.discarded': 'Proposition retirée',
-  'milestone.created': 'Jalon ajouté',
-  'milestone.updated': 'Jalon modifié',
-  'milestone.deleted': 'Jalon supprimé',
-  'epic.created': 'Épic ajouté',
-  'epic.updated': 'Épic modifié',
-  'epic.deleted': 'Épic supprimé',
-  'task.created': 'Tâche ajoutée',
-  'task.updated': 'Tâche modifiée',
-  'task.deleted': 'Tâche supprimée',
-  'task.approved': 'Tâche approuvée',
-  'task.moved': 'Tâche déplacée',
-  'recap.confirmed': 'Récapitulatif confirmé',
-  'autopilot.on': 'Atlas mène le projet',
-  'autopilot.off': 'Atlas ne mène plus le projet',
-  'command.allowed': 'Commande autorisée',
-  'command.refused': 'Commande refusée',
-  'command.withdrawn': 'Autorisation retirée',
-  'work.combined': 'Travail réuni aux autres',
-  'work.removed': 'Travail retiré de l’ensemble',
-  'settings.updated': 'Réglages modifiés',
-  'execution.launched': 'Agent lancé',
-  'execution.stopped': 'Arrêt demandé',
-  'execution.ended': 'Travail d’un agent terminé',
-  'execution.stalled': 'Agent silencieux',
-  'check.started': 'Vérifications lancées',
-  'check.ended': 'Vérification terminée',
-  'review.recorded': 'Revue enregistrée',
-  'workspace.cleaned': 'Copie de travail nettoyée',
-  'workspace.removed': 'Copie de travail retirée',
-  'runtime.paused': 'Mise en pause',
-  'runtime.resumed': 'Reprise',
-};
+export { ACTIONS } from '@atlas/shared';
 
 export const FIELDS: Record<string, string> = {
   command: 'Commande',
@@ -210,6 +167,7 @@ export const FIELDS: Record<string, string> = {
   commit: 'Commit',
   branch: 'Branche',
   path: 'Dossier',
+  file: 'Fichier',
   stopRunning: 'Sessions arrêtées aussi',
   error: 'Erreur',
   checks: 'Vérifications',

@@ -141,25 +141,37 @@ export const prepareStop = () => {
  * The tree is frozen before it is killed: a program killed while it starts another one leaves an orphan that nothing
  * links to its origin any more. `startedAt` is when Atlas started `pid`: an older process is never ours, even with the same number.
  */
-export async function stopTree(pid: number, startedAt: number, waitMs = 60_000): Promise<boolean> {
+export const stopTree = (pid: number, startedAt: number, waitMs = 60_000) => stop(pid, startedAt, waitMs, false);
+
+/**
+ * The same for what an earlier Atlas started. That program may be gone while others it started still run, and Windows
+ * may have given its number to a stranger, which is left alone.
+ */
+export const stopLeftovers = (pid: number, startedAt: number, waitMs = 60_000) => stop(pid, startedAt, waitMs, true);
+
+const sameStart = (started: number | undefined, startedAt: number) => Math.abs((started ?? NaN) - startedAt) < 5000;
+
+async function stop(pid: number, startedAt: number, waitMs: number, earlier: boolean): Promise<boolean> {
   const deadline = Date.now() + waitMs;
   if (process.platform === 'win32') {
     const since = startedAt - 2000;
     /** Number and start time: Windows reuses numbers. */
     const ours = new Map<number, number>();
-    const frozen = new Set([pid]);
-    let freeze = [`${pid}:${since}`];
+    const frozen = new Set(earlier ? [] : [pid]);
+    let freeze = earlier ? [] : [`${pid}:${since}`];
     for (let quiet = 0; ; ) {
       const all = await running(freeze);
       freeze = [];
       if (!all) {
         // Without an answer, stop what can be, and never claim that all is gone.
-        killTree(pid);
+        if (!earlier) killTree(pid);
         if (Date.now() > deadline) return false;
         await sleep(500);
         continue;
       }
-      const young = all.filter((p) => p.started >= since && p.pid !== process.pid);
+      const root = all.find((p) => p.pid === pid);
+      const stranger = earlier && root && !sameStart(root.started, startedAt) ? root : null;
+      const young = all.filter((p) => p.started >= since && p.pid !== process.pid && (!stranger || p.started < stranger.started));
       if (!ours.has(pid)) ours.set(pid, young.find((p) => p.pid === pid)?.started ?? since);
       for (let size = 0; size !== ours.size; ) {
         size = ours.size;
@@ -190,6 +202,7 @@ export async function stopTree(pid: number, startedAt: number, waitMs = 60_000):
       await sleep(200);
     }
   }
+  if (earlier && !(await isSameProcess(pid, startedAt))) return true;
   for (let round = 0; isAlive(pid); round++) {
     if (Date.now() > deadline) return false;
     if (round % 20 === 0) killTree(pid);
@@ -287,5 +300,5 @@ export async function isSameProcess(pid: number, startedAt: number): Promise<boo
     process.platform === 'win32'
       ? all.find((p) => p.pid === pid)?.started
       : Number((await capture({ command: 'sh', args: ['-c', `date -d "$(ps -o lstart= -p ${Math.trunc(pid)})" +%s000`] })).stdout.trim() || NaN);
-  return Math.abs((started ?? NaN) - startedAt) < 5000;
+  return sameStart(started, startedAt);
 }

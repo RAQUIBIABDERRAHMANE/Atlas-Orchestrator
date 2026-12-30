@@ -1,22 +1,53 @@
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs';
+import { closeSync, existsSync, fsyncSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
 
 /** Copied into the build, so a running Atlas never applies a migration that is still being written. */
-const MIGRATIONS = path.join(import.meta.dirname, 'migrations');
+export const MIGRATIONS = path.join(import.meta.dirname, 'migrations');
+
+/** Waits until the disk has everything. */
+export function flush(file: string) {
+  const written = openSync(file, 'r+');
+  try {
+    fsyncSync(written);
+  } finally {
+    closeSync(written);
+  }
+}
+
+/** A whole copy of the data in one file. It gets its name only once it is complete: a copy cut by a crash never passes for a good one. */
+export function saveCopy(sql: DatabaseSync, file: string) {
+  const part = `${file}.part`;
+  rmSync(part, { force: true });
+  try {
+    sql.prepare('VACUUM INTO ?').run(part);
+    const copy = new DatabaseSync(part, { readOnly: true });
+    try {
+      if (copy.prepare('PRAGMA quick_check').get()?.quick_check !== 'ok') throw new Error(`The copy ${file} is not readable.`);
+    } finally {
+      copy.close();
+    }
+    flush(part);
+    renameSync(part, file);
+  } catch (error) {
+    rmSync(part, { force: true });
+    throw error;
+  }
+}
 
 @Injectable()
 export class Database implements OnApplicationShutdown {
   readonly sql: DatabaseSync;
 
-  constructor(file: string, migrationsDir = MIGRATIONS) {
+  /** `keepCopy`: off for a file that is itself a copy. */
+  constructor(file: string, migrationsDir = MIGRATIONS, keepCopy = true) {
     if (file !== ':memory:') mkdirSync(path.dirname(file), { recursive: true });
     this.sql = new DatabaseSync(file);
     try {
       this.sql.exec('PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000;');
-      this.backup(file, migrationsDir);
+      if (keepCopy) this.backup(file, migrationsDir);
       // Off while migrating, so a table can be rebuilt; the result is checked before it is kept.
       this.sql.exec('PRAGMA foreign_keys = OFF');
       this.migrate(migrationsDir);
@@ -51,7 +82,11 @@ export class Database implements OnApplicationShutdown {
     const next = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort().find((f) => !applied.has(f));
     if (!applied.size || !next) return;
     const copy = `${file}.before-${path.basename(next, '.sql')}`;
-    if (!existsSync(copy)) this.sql.prepare('VACUUM INTO ?').run(copy);
+    if (!existsSync(copy)) this.saveTo(copy);
+  }
+
+  saveTo(file: string) {
+    saveCopy(this.sql, file);
   }
 
   private migrate(dir: string) {

@@ -94,7 +94,7 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
       if (!asked.size) hold();
       asked.add(q.id);
       void hooks.ask(q).then(
-        (answer) => answered(q.id) && !result.stopped && send(adapter.dialogue!.answer(q.id, answer, q.input)),
+        (answer) => answered(q.id) && !result.stopped && send(adapter.dialogue!.answer(q.id, answer, answer.command ? { ...q.input, command: answer.command } : q.input)),
         () => answered(q.id) && send(adapter.dialogue!.answer(q.id, { allowed: false, reason: 'Refusé par Atlas : la demande n’a pas pu être traitée.' }, q.input)),
       );
     };
@@ -131,6 +131,9 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
     };
     child.on('spawn', () => {
       hooks.started(child.pid!);
+      // Only now: if Atlas dies before it has written the number down, the program never learns what to do.
+      if (adapter.dialogue) send(adapter.dialogue.opening(options.prompt));
+      else child.stdin.end(options.prompt);
       if (options.signal.aborted) onAbort();
     });
     child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
@@ -145,8 +148,6 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
       result.stderr = (result.stderr + chunk).slice(-8000);
     });
     child.stdin.on('error', () => {}); // it may exit before reading everything
-    if (adapter.dialogue) send(adapter.dialogue.opening(options.prompt));
-    else child.stdin.end(options.prompt);
     child.on('error', (e: NodeJS.ErrnoException) => {
       if (child.pid) return;
       result.failedToStart = e.code === 'ENOENT' ? `${adapter.name} est introuvable sur ce PC.` : redactLog(e.message);

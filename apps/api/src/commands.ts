@@ -11,6 +11,8 @@ import { Live } from './live.js';
 import { Projects } from './projects.js';
 import { redactLog } from './redact.js';
 
+/** Why a command is allowed: it is one of the project's own checks. The agent may have changed what it runs. */
+export const CHECK = 'vérification du projet';
 export const ATLAS_PORTS = Symbol('ATLAS_PORTS');
 type Row = Record<string, string | number | null>;
 
@@ -70,8 +72,8 @@ export class Commands {
     const yes = (why: string) => ({ allowed: true, reason: '', why });
     const text = command.trim();
     if (isSimpleRead(text)) return yes('simple lecture');
-    if (project.checks.some((c) => c.command.trim() === text)) return yes('vérification du projet');
     if (this.db.sql.prepare('SELECT 1 FROM allowed_commands WHERE project_id = ? AND command = ? AND withdrawn_at IS NULL').get(project.id, text)) return yes('autorisée pour ce projet');
+    if (project.checks.some((c) => c.command.trim() === text)) return yes(CHECK);
     return null;
   }
 

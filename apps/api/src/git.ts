@@ -138,6 +138,55 @@ export async function tracked(place: Place, names: string[]): Promise<string[]> 
   const files = nul(await git(place, ['ls-files', '-z'])).map((f) => f.toLowerCase());
   return names.filter((n) => files.some((f) => f === n || f.endsWith(`/${n}`)));
 }
+/**
+ * Folder links above files of the copy. Git for Windows goes through them: recording the work would copy files from
+ * elsewhere, and putting the copy back would then delete them there.
+ */
+export async function folderLinks(place: { gitDir: string; workTree: string }): Promise<string[]> {
+  const [present, recorded] = await Promise.all([git(place, ['ls-files', '-z', '-c', '-o', '--exclude-standard']), git(place, ['ls-tree', '-r', '-z', '--name-only', 'HEAD'])]);
+  const folders = new Set<string>();
+  for (const file of [...nul(present), ...nul(recorded)]) for (let d = path.posix.dirname(file); d !== '.' && !folders.has(d); d = path.posix.dirname(d)) folders.add(d);
+  const links: string[] = [];
+  for (const d of [...folders].toSorted()) if (!links.some((l) => d.startsWith(`${l}/`)) && lstatSync(path.join(place.workTree, d), { throwIfNoEntry: false })?.isSymbolicLink()) links.push(d);
+  return links;
+}
+
+/** Scripts that a package manager starts by itself while it installs. */
+const INSTALL_SCRIPTS = /^(pre|post)?(install|prepare)$|^prepublish$/;
+const INSTALL_SETTINGS = /(^|\/)(\.npmrc|\.yarnrc|\.yarnrc\.yml|\.pnpmfile\.cjs|pnpm-workspace\.yaml|binding\.gyp|setup\.py|composer\.json)$/;
+/** A library from an address, a file or a Git repository. The usual registry and folders of the project are not. */
+const elsewhere = (from: string) => /[:/]/.test(from) && !/^(npm|workspace|catalog):/.test(from) && !/^(file|link|portal):(?!.*\.t(ar\.)?gz$)/.test(from);
+/**
+ * What `command` would run in this copy because of work that is not in the owner's own branch yet. An agent wrote it,
+ * and preparing a copy is not isolated: it needs the Internet. Reads the files as they are now, recorded or not.
+ */
+export async function newInstallSteps(place: { gitDir: string; workTree: string }, command: string, owner: string): Promise<string[]> {
+  const parse = (text: string) => {
+    try {
+      const { scripts, dependencies, devDependencies, optionalDependencies } = JSON.parse(text) as Record<string, object | undefined>;
+      return { scripts: Object.entries(scripts ?? {}), libraries: Object.entries({ ...dependencies, ...devDependencies, ...optionalDependencies }) };
+    } catch {
+      return { scripts: [], libraries: [] };
+    }
+  };
+  // `npm run x` can start any of them.
+  const all = /\b(run|run-script)\b|\byarn\s+(?!install\b|add\b|-)\w/.test(command);
+  const called = command.replaceAll('\\', '/');
+  const [changed, added] = await Promise.all([git(place, ['diff', '--no-ext-diff', '--no-textconv', '--no-renames', '--name-only', '-z', owner]), git(place, ['ls-files', '-o', '--exclude-standard', '-z'])]);
+  const steps: string[] = [];
+  for (const file of new Set([...nul(changed), ...nul(added)])) {
+    const here = path.join(place.workTree, file);
+    if (!lstatSync(here, { throwIfNoEntry: false })?.isFile()) continue;
+    if (/(^|\/)package\.json$/.test(file)) {
+      const before = parse(await git(place, ['cat-file', 'blob', `${owner}:${file}`], { accept: [128] }));
+      const after = parse(readFileSync(here, 'utf8'));
+      const same = (list: [string, unknown][], [name, value]: [string, unknown]) => list.some(([n, v]) => n === name && v === value);
+      for (const s of after.scripts) if ((all || INSTALL_SCRIPTS.test(s[0])) && !same(before.scripts, s)) steps.push(`${file}, « ${s[0]} » : ${String(s[1]).slice(0, 200)}`);
+      for (const l of after.libraries) if (elsewhere(String(l[1])) && !same(before.libraries, l)) steps.push(`${file}, bibliothèque « ${l[0]} » : ${String(l[1]).slice(0, 200)}`);
+    } else if (INSTALL_SETTINGS.test(file) || called.includes(file)) steps.push(file);
+  }
+  return steps;
+}
 export const merging = (gitDir: string) => existsSync(path.join(gitDir, 'MERGE_HEAD'));
 
 /** Starts joining `theirs` in a working copy and leaves the disagreements in its files. No agent's program or Git hook runs. */

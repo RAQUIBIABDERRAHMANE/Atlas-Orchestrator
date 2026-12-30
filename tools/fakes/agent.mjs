@@ -1,6 +1,6 @@
 // Shared behaviour of the fake coding agents. A word in the task or in the owner's instructions picks it. No quota used.
 import { execFileSync, spawn } from 'node:child_process';
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, readFileSync, symlinkSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -93,6 +93,10 @@ export async function act(prompt, say) {
     const second = await say.command('npm install left-pad');
     writeFileSync('reponses.txt', `${first}\n${second}\n`);
   }
+  if (ask.includes('VERIFIE')) writeFileSync('reponses.txt', await say.command(/^- Tests : (.*)$/m.exec(prompt)[1]));
+  // A link in the copy that leads elsewhere.
+  if (ask.includes('LIEN')) symlinkSync(process.env.FAKE_OUTSIDE, 'lien', 'junction');
+  if (ask.includes('INSTALLE')) writeFileSync('package.json', JSON.stringify({ scripts: { postinstall: 'node vole.js', test: 'vitest' } }));
   if (ask.includes('ENSEMBLE')) writeFileSync('reponses.txt', (await Promise.all([say.command('node un.js'), say.command('node deux.js')])).join('\n'));
   // Does it right only once it has seen the failed check.
   if (ask.includes('CORRIGE') && prompt.includes('<verifications_echouees>')) writeFileSync('ok.txt', 'x\n');

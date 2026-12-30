@@ -204,14 +204,66 @@ export const AUDIT_ACTIONS = [
   'runtime.paused',
   'runtime.resumed',
   'settings.updated',
+  'data.saved',
+  'data.restored',
+  'project.exported',
 ] as const;
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
+/** What the history shows. */
+export const ACTIONS: Record<AuditAction, string> = {
+  'project.created': 'Projet créé',
+  'project.updated': 'Projet modifié',
+  'project.archived': 'Projet archivé',
+  'project.reopened': 'Projet rouvert',
+  'item.decided': 'Élément tranché',
+  'document.saved': 'Nouvelle version',
+  'document.submitted': 'Envoyé en relecture',
+  'document.returned': 'Remis en brouillon',
+  'document.approved': 'Document approuvé',
+  'document.rejected': 'Version refusée',
+  'plan.proposed': 'Plan proposé',
+  'plan.discarded': 'Proposition retirée',
+  'milestone.created': 'Jalon ajouté',
+  'milestone.updated': 'Jalon modifié',
+  'milestone.deleted': 'Jalon supprimé',
+  'epic.created': 'Épic ajouté',
+  'epic.updated': 'Épic modifié',
+  'epic.deleted': 'Épic supprimé',
+  'task.created': 'Tâche ajoutée',
+  'task.updated': 'Tâche modifiée',
+  'task.deleted': 'Tâche supprimée',
+  'task.approved': 'Tâche approuvée',
+  'task.moved': 'Tâche déplacée',
+  'recap.confirmed': 'Récapitulatif confirmé',
+  'autopilot.on': 'Atlas mène le projet',
+  'autopilot.off': 'Atlas ne mène plus le projet',
+  'command.allowed': 'Commande autorisée',
+  'command.refused': 'Commande refusée',
+  'command.withdrawn': 'Autorisation retirée',
+  'work.combined': 'Travail réuni aux autres',
+  'work.removed': 'Travail retiré de l’ensemble',
+  'settings.updated': 'Réglages modifiés',
+  'data.saved': 'Données sauvegardées',
+  'data.restored': 'Données restaurées',
+  'project.exported': 'Projet exporté',
+  'execution.launched': 'Agent lancé',
+  'execution.stopped': 'Arrêt demandé',
+  'execution.ended': 'Travail d’un agent terminé',
+  'execution.stalled': 'Agent silencieux',
+  'check.started': 'Vérifications lancées',
+  'check.ended': 'Vérification terminée',
+  'review.recorded': 'Revue enregistrée',
+  'workspace.cleaned': 'Copie de travail nettoyée',
+  'workspace.removed': 'Copie de travail retirée',
+  'runtime.paused': 'Mise en pause',
+  'runtime.resumed': 'Reprise',
+};
 export interface AuditEvent {
   id: number;
   at: string;
   actor: 'owner' | 'atlas';
   action: AuditAction;
-  objectType: 'project' | 'settings' | 'item' | 'document' | 'plan' | 'milestone' | 'epic' | 'task' | 'execution' | 'command' | 'check' | 'review' | 'workspace' | 'runtime';
+  objectType: 'project' | 'settings' | 'data' | 'item' | 'document' | 'plan' | 'milestone' | 'epic' | 'task' | 'execution' | 'command' | 'check' | 'review' | 'workspace' | 'runtime';
   objectId: string;
   /** Name of the object when the event was recorded. */
   objectLabel: string;
@@ -224,6 +276,27 @@ export interface AuditPage {
   events: AuditEvent[];
   /** Pass as `before` to read older events; null at the end. */
   nextCursor: number | null;
+}
+
+/** A whole copy of Atlas's data. */
+export interface Backup {
+  name: string;
+  kind: 'auto' | 'manual' | 'before-restore' | 'update' | 'other';
+  createdAt: string;
+  bytes: number;
+}
+export interface BackupState {
+  /** Null when the data are not in a file. */
+  folder: string | null;
+  backups: Backup[];
+  /** Why the last daily copy failed. */
+  problem: string | null;
+  /** Changes when Atlas opens again, for example after a restore. */
+  startedAt: string;
+}
+export interface ProjectExport {
+  folder: string;
+  files: number;
 }
 
 export const auditQuerySchema = z.object({
@@ -422,6 +495,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const PRIORITIES = ['P0', 'P1', 'P2'] as const;
 export const AGENTS = ['claude', 'codex', 'antigravity', 'owner'] as const;
 export type Agent = (typeof AGENTS)[number];
+export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', owner: 'Toi' };
 export const SIZES = ['S', 'M', 'L'] as const;
 export const RISKS = ['low', 'medium', 'high'] as const;
 

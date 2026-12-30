@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import path from 'node:path';
 import { Body, ConflictException, Controller, HttpCode, HttpException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { type CheckRun, type CheckStatus, type Diagnostic, type Project, runChecksSchema, type Task } from '@atlas/shared';
 import type { z } from 'zod';
@@ -9,7 +10,7 @@ import { checkout, GitProblem, type RepositorySnapshot, unexpected } from './git
 import { ZodPipe } from './http.js';
 import { Live } from './live.js';
 import { Planning } from './planning.js';
-import { capture, childEnv, type Command, isSameProcess, prepareStop, stopTree } from './processes.js';
+import { capture, childEnv, type Command, prepareStop, stopLeftovers } from './processes.js';
 import { Projects } from './projects.js';
 import { redactLog } from './redact.js';
 import { SettingsService } from './settings.js';
@@ -67,8 +68,7 @@ export class Checks implements OnModuleDestroy {
   async start() {
     for (const r of this.db.sql.prepare('SELECT * FROM check_runs WHERE ended_at IS NULL ORDER BY rowid').all() as Row[]) {
       const pid = r.pid as number | null;
-      const same = pid ? await isSameProcess(pid, r.process_started as number) : false;
-      const gone = same ? await stopTree(pid!, r.process_started as number) : same === false;
+      const gone = !pid || (await stopLeftovers(pid, r.process_started as number));
       this.end(r.id as string, { status: 'Interrupted', error: `Atlas s’est arrêté avant la fin.${gone ? '' : ` Le programme (numéro ${pid}) tourne peut-être encore : ferme-le dans le Gestionnaire des tâches.`}` });
     }
     this.open = true;
@@ -86,6 +86,17 @@ export class Checks implements OnModuleDestroy {
   }
   active = (taskId: string) => !!this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND ended_at IS NULL').get(taskId);
   private paused = (projectId: string) => !!this.db.sql.prepare("SELECT 1 FROM pauses WHERE scope IN ('global', ?)").get(projectId);
+
+  private proof: { at: number; ok: Promise<boolean> } | null = null;
+  /** The command that runs a check in the same isolation, for an agent that starts it itself. Null when this PC cannot isolate. */
+  async contained(folder: string, command: string): Promise<string | null> {
+    if (!this.proof || Date.now() - this.proof.at > 10 * 60_000) this.proof = { at: Date.now(), ok: this.sandbox.prove().then((d) => d.ok, () => false) };
+    if (!(await this.proof.ok)) return null;
+    const what = Buffer.from(JSON.stringify({ ...this.sandbox.wrap(folder, SHELL), env: { [VARIABLE]: command } })).toString('base64url');
+    const built = path.join(import.meta.dirname, 'adapters/isolated.js');
+    const quoted = [process.execPath, existsSync(built) ? built : path.join(import.meta.dirname, 'adapters/isolated.ts')].map((p) => `"${p.replaceAll('\\', '/')}"`);
+    return [...quoted, what].join(' ');
+  }
 
   /** Latest run of each check on this commit. A run of another command under the same name does not count. */
   latest(taskId: string, commit: string, project: Project): (CheckRun | null)[] {

@@ -65,12 +65,17 @@ export async function reviewChecks({ page, base, repo, check, shot }) {
   await page.getByRole('button', { name: 'Demander des corrections' }).click();
   check('corrections need an explanation', await visible(page.getByText(/^Explique ce qui ne va pas/)));
   const verdict = async (text, value) => {
-    // A list closes when the page scrolls: let the changes load, then bring the field into view.
+    // A list closes when the page scrolls: let the changes load, then bring the field into view. If the page still moves, open it again.
     await changes.waitFor();
-    await page.getByRole('button', { name: new RegExp(text) }).scrollIntoViewIfNeeded();
+    const field = page.getByRole('button', { name: new RegExp(text) });
+    const pick = () => page.getByRole('option', { name: value, exact: true }).click({ timeout: 5000 });
+    await field.scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-    await page.getByRole('button', { name: new RegExp(text) }).click();
-    await page.getByRole('option', { name: value, exact: true }).click();
+    await field.click();
+    await pick().catch(async () => {
+      if (!(await page.getByRole('listbox').count())) await field.click();
+      await pick();
+    });
     await page.getByRole('listbox').waitFor({ state: 'detached' });
   };
   await verdict('La page affiche', 'Rempli');

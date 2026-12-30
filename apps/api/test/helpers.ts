@@ -4,9 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { onTestFinished } from 'vitest';
-import { createApp, start } from '../src/app.js';
-
-const fakes = path.resolve(import.meta.dirname, '../../../tools/fakes');
+import { launch } from './real-app.js';
 
 /** Applications still open. They must stop before their folders go: Windows refuses to remove a folder that a Git command is using. */
 const running = new Set<() => Promise<void>>();
@@ -28,10 +26,7 @@ export interface Reply {
 
 /** Starts the real application on a free port. Requests claim the web port as Host, like the web server does. */
 export async function startApp(databaseFile = ':memory:') {
-  const fake = (name: string) => ({ command: process.execPath, args: [path.join(fakes, name)] });
-  const app = await createApp({ databaseFile, allowedPorts: [4600], quiet: true, claude: fake('claude.mjs'), codex: fake('codex.mjs'), worktrees: databaseFile === ':memory:' ? tempDir() : path.join(path.dirname(databaseFile), 'worktrees') });
-  await app.listen(0, '127.0.0.1');
-  await start(app);
+  const app = await launch(databaseFile, databaseFile === ':memory:' ? tempDir() : path.join(path.dirname(databaseFile), 'worktrees'));
   let open = true;
   const close = async () => {
     running.delete(close);
@@ -40,7 +35,10 @@ export async function startApp(databaseFile = ':memory:') {
   };
   running.add(close);
   onTestFinished(close);
-  const { port } = app.getHttpServer().address() as AddressInfo;
+  return { ...client((app.getHttpServer().address() as AddressInfo).port), close, app };
+}
+
+export function client(port: number) {
   // node:http rather than fetch, which refuses to set Host and Origin.
   const call = (method: string, url: string, body?: unknown, headers: Record<string, string> = {}) =>
     new Promise<Reply>((resolve, reject) => {
@@ -60,5 +58,5 @@ export async function startApp(databaseFile = ':memory:') {
       await new Promise((r) => setTimeout(r, 40));
     }
   };
-  return { call, close, until, app };
+  return { call, until };
 }

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { chromium } from 'playwright-core';
 import '../clean-types.mjs';
+import { backupChecks } from './backup.mjs';
 import { chatChecks } from './chat.mjs';
 import { conflictChecks } from './conflict.mjs';
 import { pilotChecks } from './pilot.mjs';
@@ -100,10 +101,12 @@ run: try {
   const fromChat = () => chatChecks(tools);
   const pilot = () => pilotChecks(tools);
   const conflict = () => conflictChecks(tools);
-  const only = { pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
+  const backup = () => backupChecks(tools);
+  const only = { backup, pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
   if (only) {
     await only();
-    noErrors();
+    // Atlas opens again in the middle of that one: requests fail meanwhile.
+    if (only !== backup) noErrors();
     check(`no request leaves the PC ${foreign.join(' | ')}`, foreign.length === 0);
     break run;
   }
@@ -426,6 +429,9 @@ run: try {
   }
   noErrors();
   check(`no request leaves the PC ${foreign.join(' | ')}`, foreign.length === 0);
+
+  // After the errors were counted: Atlas opens again in the middle, and requests fail meanwhile.
+  await backup();
 
   api.kill();
   await new Promise((r) => api.once('exit', r));

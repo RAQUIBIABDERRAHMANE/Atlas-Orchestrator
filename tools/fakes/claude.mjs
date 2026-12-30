@@ -56,7 +56,8 @@ if (!flags.includes('--json-schema')) {
       emit({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool', tool_name: 'Bash', input: { command, description: 'Essai' } } });
       const { behavior, message, updatedInput } = await answer;
       if (behavior === 'deny') reply(message, true);
-      else if (updatedInput.command !== command) throw new Error('la commande a changé');
+      // Atlas may answer with another command to run in its place: the same one, isolated.
+      else if (updatedInput.command !== command) return `remplacée : ${spawnSync(updatedInput.command, { shell: true, encoding: 'utf8' }).stdout}`;
       return behavior === 'deny' ? message : 'autorisée';
     },
     giveUp: async (command) => {

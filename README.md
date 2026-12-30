@@ -72,6 +72,7 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 | ✅ **Independent checks** | Your own commands, run on the exact commit under review, isolated by default. |
 | 🧩 **Conflict solving** | When two finished tasks contradict each other, an agent joins them, your checks verify the result, and you see what was kept of each side. It asks you when both goals cannot be kept. |
 | 🔍 **Line-by-line review** | The agent's report, the changes, the checks and the criteria on one page. |
+| 💾 **Backup, restore, export** | A copy of all the data once a day, or when you ask. Go back to any copy from the settings. Export a project as Markdown files that can be read without Atlas. |
 | 📊 **Metrics and journal** | Every figure shows its formula and its sources. Every action is in a journal that cannot be edited. |
 
 ### Agents ask first
@@ -140,12 +141,12 @@ What each agent can do:
 
 | | Claude Code | Codex |
 |---|---|---|
-| **Commands** | Asks you first, except simple reads and the project's approved checks | Does not ask: it stays in its sandbox |
+| **Commands** | Asks you first, except simple reads and the project's approved checks, which run isolated | Does not ask: it stays in its sandbox |
 | **Isolation** | None on Windows: an allowed command runs with your rights | Windows sandbox, no Internet, no access to your other files |
 | **Never allowed** | Commands that visibly push, publish, deploy, change the PC or leave the working copy | Anything outside its sandbox |
 
 > [!WARNING]
-> Atlas checks the text of a command, not what a program does once it runs. Running `npm test` runs code the agent wrote, with your rights, and Claude Code can run the project's approved checks without asking. Such a program could even call Atlas in your name. Use Atlas on projects and a PC where you accept that risk.
+> Atlas checks the text of a command, not what a program does once it runs. A command you allow, or a check whose isolation you turned off, can run code the agent wrote with your rights. Such a program could even call Atlas in your name. Use Atlas on projects and a PC where you accept that risk.
 
 The known risks and the answers to them are in the [risk register](docs/phase-0/risk-register.md).
 
@@ -181,6 +182,17 @@ A command allowed for good can be withdrawn in the project's settings.
 
 </details>
 
+<details>
+<summary><b>Backup, restore and export</b></summary>
+
+**Backups** are in `data/backups`, on this PC only. Atlas makes one a day while it is open and keeps the last 7; those you ask for are never removed. A backup holds everything in Atlas: conversations, documents, tasks, settings. It is not encrypted, and it does not hold your code, which is in each project's Git folder.
+
+**Restoring** checks the backup first, keeps a copy of the current data, then opens Atlas again with agents paused. Branches and commits are not changed: if Git is ahead of the restored data, Atlas continues beside the newer work. Stop the agents before you restore.
+
+**An export**, from a project's settings, writes its documents, decisions, tasks, reviews, conversations and history to `data/exports`. Text that looks like a key or a password is masked. It is meant to be read, not to be restored.
+
+</details>
+
 ## Architecture
 
 ```mermaid
@@ -201,7 +213,7 @@ flowchart TB
 | `apps/api` | NestJS API, agents, checks, Git, SQL migrations (never edit an applied migration; add a new one) |
 | `packages/shared` | Types and validation (Zod) used by both |
 | `tools` | Simulated agents and end-to-end tests |
-| `docs` | [Decisions](docs/decisions.md), [risks](docs/phase-0/risk-register.md), [agent capabilities](docs/phase-0/capability-matrix.md) |
+| `docs` | [Decisions](docs/decisions.md), [acceptance](docs/acceptance.md), [risks](docs/phase-0/risk-register.md), [agent capabilities](docs/phase-0/capability-matrix.md) |
 
 ## Development
 
@@ -209,13 +221,13 @@ flowchart TB
 
 | Command | What it does |
 |---|---|
-| `npm test` | API, database, agent and interface logic tests, with simulated agents (about eight minutes) |
+| `npm test` | API, database, agent and interface logic tests, with simulated agents (about 20 minutes on a PC with 4 cores) |
 | `npm run typecheck` | Types of all packages. Stop Atlas first |
 | `npm run smoke` | Goes through the built app in Chrome with a throwaway database. Uses ports 4650 and 4660, so Atlas can stay open. `ATLAS_SMOKE_BROWSER=msedge` uses Edge |
 | `npm run smoke:agents` | One small real task with Claude Code and Codex. Uses a little of your subscriptions; run it after updating either tool |
-| `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription) |
+| `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription). With `-- all`: the whole project with both agents, a conflict made on purpose, then reviews and merge |
 
-On 29 December 2026: 282 automated tests and 159 browser checks passed.
+On 30 December 2026: 338 automated tests and 210 browser checks passed.
 
 ## Contributing
 
@@ -232,7 +244,7 @@ If you like Atlas, a star helps other people find it.
 - [x] Reviews, isolated checks, supervision
 - [x] Dashboard and metrics
 - [x] Whole project led from the chat, with command approval
-- [ ] Hardening: crash and protection tests, backup, restore and export
+- [x] Hardening: crash and protection tests, backup, restore and export
 - [ ] Antigravity CLI as a third agent
 
 ## License

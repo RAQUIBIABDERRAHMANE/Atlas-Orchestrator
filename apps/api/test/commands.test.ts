@@ -91,12 +91,6 @@ describe('an agent that asks', () => {
     expect((await p.ended(again)).status).toBe('Cancelled');
   });
 
-  it('runs the project’s own checks without asking', async () => {
-    const app = await startApp();
-    const p = await setup(app, { checks: [{ name: 'Tests', command: 'npm install left-pad' }] });
-    expect((await p.run(await p.add('AUTORISE'))).status).toBe('Completed');
-  });
-
   it('gives its place to others, and its time does not run out', async () => {
     const app = await startApp();
     app.app.get(Executions).minuteMs = 4000; // two « minutes », shorter than the wait below, with room for a busy PC

@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { expect, it } from 'vitest';
-import { capture, isSameProcess, listerPid, sleep, stopTree } from '../src/processes.js';
+import { capture, isSameProcess, listerPid, sleep, stopLeftovers, stopTree } from '../src/processes.js';
 import { tempDir } from './helpers.js';
 
 /** A program that starts a second one through a shell; the last one signs a file several times a second. */
@@ -76,4 +76,26 @@ it('leaves nothing behind when a program keeps starting others', async () => {
   const seen = beats();
   await sleep(1500);
   expect(beats()).toEqual(seen);
+});
+
+it('after a crash, finds what a program started even when that program is gone', async () => {
+  const c = chain();
+  const startedAt = Date.now();
+  // The shell of a command, as an agent or a preparation starts it.
+  const child = spawn('node last.cjs', { shell: true, cwd: c.dir, stdio: 'ignore' });
+  await expect.poll(() => existsSync(c.beat), { timeout: 15_000 }).toBe(true);
+  child.kill('SIGKILL');
+  expect(await c.silent()).toBe(false);
+  expect(await stopLeftovers(child.pid!, startedAt)).toBe(true);
+  expect(await c.silent()).toBe(true);
+});
+
+it('after a crash, leaves a stranger alone when it has the number of an old program', async () => {
+  const c = chain();
+  const startedAt = Date.now();
+  const stranger = spawn(process.execPath, ['first.cjs'], { cwd: c.dir, stdio: 'ignore' });
+  await expect.poll(() => existsSync(c.beat), { timeout: 15_000 }).toBe(true);
+  expect(await stopLeftovers(stranger.pid!, startedAt - 60_000)).toBe(true);
+  expect(await c.silent()).toBe(false);
+  expect(await stopTree(stranger.pid!, startedAt)).toBe(true);
 });

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
@@ -8,8 +8,9 @@ import { z } from 'zod';
 import { Audit } from './audit.js';
 import { Combined } from './combined.js';
 import { Database } from './database.js';
-import { changedBetween, checkout, commitsBetween, contains, git, GitProblem, head, merging, type RepositorySnapshot, SETTINGS_CHANGED, snapshot, unexpected } from './git.js';
+import { changedBetween, checkout, commitsBetween, contains, folderLinks, git, GitProblem, head, merging, type RepositorySnapshot, SETTINGS_CHANGED, snapshot, unexpected } from './git.js';
 import { ZodPipe } from './http.js';
+import { sleep } from './processes.js';
 import { SettingsService } from './settings.js';
 
 export const WORKTREES_DIR = Symbol('WORKTREES_DIR');
@@ -36,7 +37,7 @@ const toRow = (r: Row): WorkspaceRow => ({
 export const placeOf = (w: Pick<WorkspaceRow, 'gitDir' | 'path'>) => ({ gitDir: w.gitDir, workTree: w.path });
 
 const MANY_FILES = 2000;
-const slug = (title: string) => title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
+export const slug = (title: string) => title.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '');
 const inside = (parent: string, child: string) => {
   const r = path.relative(parent, child);
   return r === '' || (r !== '..' && !r.startsWith(`..${path.sep}`) && !path.isAbsolute(r));
@@ -162,14 +163,23 @@ export class Workspaces {
     return { head: at, repository };
   }
 
+  /** Removes folder links from a copy, never what they lead to. Before anything that Git would do through them. */
+  private async unlink(w: WorkspaceRow): Promise<string[]> {
+    const links = await folderLinks(placeOf(w));
+    for (const l of links) unlinkSync(path.join(w.path, l));
+    return links.length ? [`La copie contenait ${links.length > 1 ? 'des liens' : 'un lien'} vers un autre dossier : ${links.slice(0, 5).join(', ')}. Atlas ${links.length > 1 ? 'les a retirés, sans toucher aux dossiers visés' : 'l’a retiré, sans toucher au dossier visé'}.`] : [];
+  }
+
   /** After an attempt, once its program is gone: records the work in a commit and says what changed. */
   async inspect(w: WorkspaceRow, before: { head: string; repository: RepositorySnapshot }, message: string): Promise<Inspection> {
     const place = placeOf(w);
-    const notices: string[] = [];
+    const notices = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
     notices.push(...unexpected(before.repository, after));
     if (branch !== w.branch) return { headAfter: null, files: [], commits: [], notices: [...notices, `La copie de travail n’est plus sur la branche ${w.branch}. Atlas n’a rien enregistré : vérifie-la.`] };
-    if (tip !== before.head) notices.push('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.');
+    // After a crash, the commit can be Atlas's own: its message names the attempt.
+    const recorded = tip !== before.head && (await git(place, ['log', '-1', '--format=%P%n%B', tip!])).trim() === `${before.head}\n${message}`.trim();
+    if (tip !== before.head && !recorded) notices.push('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.');
     if (changes.length && before.repository.config !== after.config) notices.push('Atlas n’a pas enregistré les modifications, car les réglages Git du dépôt ont changé pendant l’exécution.');
     else if (changes.length > MANY_FILES) notices.push(`${changes.length} fichiers ont changé : sans doute un dossier à ignorer (node_modules, dist…). Atlas ne les a pas enregistrés dans un commit.`);
     else if (changes.length) {
@@ -183,10 +193,28 @@ export class Workspaces {
     return { headAfter, files: own.slice(0, MANY_FILES), commits, notices };
   }
 
+  /** A Git command cut by a crash leaves its locks, and Git then refuses to touch the copy. Only after a restart, once the agent is gone. */
+  async unlock(w: WorkspaceRow) {
+    const locks = [path.join(w.gitDir, 'index.lock'), path.join(w.gitDir, 'HEAD.lock'), path.join(w.gitDir, '../../refs/heads', `${w.branch}.lock`)];
+    // A Git command that outlived Atlas ends by itself.
+    for (let i = 0; i < 100 && locks.some((l) => existsSync(l)); i++) await sleep(100);
+    for (const lock of locks) rmSync(lock, { force: true });
+  }
+
+  /** The owner went back to older data: the branch can hold later work that Atlas no longer knows. It gets a name before the branch moves. */
+  private async keepNewer(w: WorkspaceRow, commit: string) {
+    if (!this.db.sql.prepare("SELECT 1 FROM audit_events e JOIN workspaces w ON w.created_at < e.at WHERE e.action = 'data.restored' AND w.id = ? LIMIT 1").get(w.id)) return;
+    const place = placeOf(w);
+    const tip = (await git(place, ['rev-parse', '--verify', '--quiet', `refs/heads/${w.branch}`], { accept: [1] })).trim();
+    if (tip && !(await contains(place, commit, tip))) await git(place, ['update-ref', `refs/heads/${w.branch}-recent-${tip.slice(0, 8)}`, tip]);
+  }
+
   /** Back to a commit of the task's own branch, whatever an unfinished merge left. Files that Git ignores stay. */
   async restore(w: WorkspaceRow, commit: string) {
     const place = placeOf(w);
     await git(place, ['symbolic-ref', 'HEAD', `refs/heads/${w.branch}`]);
+    await this.unlink(w);
+    await this.keepNewer(w, commit);
     await git(place, ['reset', '-q', '--hard', commit], { timeoutMs: 120_000 });
     await git(place, ['clean', '-fdq'], { timeoutMs: 120_000 });
   }
@@ -194,8 +222,9 @@ export class Workspaces {
   /** Records two joined pieces of work, or says why it cannot. The caller puts the copy back then. */
   async joined(w: WorkspaceRow, o: { ours: string; theirs: string; before: RepositorySnapshot | null; known: number; message: string }): Promise<Inspection> {
     const place = placeOf(w);
+    const links = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
-    const notices = o.before ? unexpected(o.before, after) : [];
+    const notices = [...links, ...(o.before ? unexpected(o.before, after) : [])];
     if (branch !== w.branch) throw new GitProblem(`La copie de travail n’est plus sur la branche ${w.branch}.`);
     if (o.before && o.before.config !== after.config) throw new GitProblem(`${SETTINGS_CHANGED} Atlas n’a pas enregistré cette solution.`);
     if (changes.length > o.known + MANY_FILES) throw new GitProblem(`${changes.length - o.known} fichiers de trop ont changé : sans doute un dossier à ignorer (node_modules, dist…).`);
@@ -270,6 +299,7 @@ export class Workspaces {
       const known = new Set(seen);
       if (!files.length || files.some((f) => !known.has(f.path))) throw new ConflictException('Les modifications ont changé depuis l’affichage. Recharge la page.');
       this.refuseIfBusy(w.taskId);
+      await this.unlink(w);
       await git(placeOf(w), ['reset', '-q', '--hard']);
       await git(placeOf(w), ['clean', '-fdq']);
       this.audit.record({ action: 'workspace.cleaned', objectType: 'workspace', objectId: id, objectLabel: w.branch, projectId: row.project_id as string, before: { files: files.map((f) => f.path).slice(0, 100) }, after: null }, new Date().toISOString());

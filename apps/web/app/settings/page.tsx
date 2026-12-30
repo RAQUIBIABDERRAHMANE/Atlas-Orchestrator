@@ -1,6 +1,7 @@
 'use client';
 import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type SettingsDocument } from '@atlas/shared';
 import { Fragment, useState } from 'react';
+import { Backups } from '@/components/atlas/backups';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
 import { Loaded, PageHeader, Panel } from '@/components/atlas/ui';
 import { Button } from '@/components/base/buttons/button';
@@ -149,6 +150,9 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Réglages" />
       <Loaded {...settings}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
+      <div className="mt-6">
+        <Backups />
+      </div>
     </>
   );
 }

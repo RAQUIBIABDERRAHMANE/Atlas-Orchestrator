@@ -2,6 +2,7 @@
 // it is not a sandbox: a program the agent writes and runs is not inspected (risk R1). What it refuses, nobody can allow.
 // Every other command is a question for Atlas, which asks the owner unless it already knows the answer.
 // Self-contained on purpose: Node starts this file directly.
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
@@ -41,6 +42,23 @@ function outside(word: string, cwd: string): string | null {
   return relative === '..' || relative.startsWith('..\\') || path.win32.isAbsolute(relative) ? p : null;
 }
 
+/** Where a path really leads. What does not exist yet follows its nearest folder. */
+function real(p: string): string {
+  try {
+    return realpathSync.native(p);
+  } catch {
+    const parent = path.dirname(p);
+    return parent === p ? p : path.join(real(parent), path.basename(p));
+  }
+}
+
+/** A relative path that a folder link takes out of the copy. The text alone does not show it. */
+function throughLink(word: string, cwd: string): string | null {
+  if (/^-|^\w[\w+.-]+:\/\//.test(word)) return null;
+  const first = path.join(cwd, word.split(/[\\/]/).find((p) => p && p !== '.') ?? '');
+  return existsSync(first) && outside(real(path.join(cwd, word)), real(cwd)) ? word : null;
+}
+
 function segmentProblem(segment: string, limits: Limits, depth: number): string | null {
   const all = words(segment.trim());
   let i = 0;
@@ -68,8 +86,8 @@ function segmentProblem(segment: string, limits: Limits, depth: number): string 
   if (SYSTEM.has(program)) return `« ${program} » modifie ce PC. ${NEVER}`;
   if (/^(killall|pkill)$/.test(program) || (program === 'taskkill' && args.some((a) => /^\/+(im|fi)$/.test(a))) || (/^(stop-process|spps)$/.test(program) && args.some((a) => /^-(n|name|inputobject)/.test(a)))) return 'Arrêter des programmes par leur nom pourrait arrêter ceux du propriétaire. Arrête seulement ce que tu as lancé, par son numéro.';
   for (const word of all) {
-    const path = outside(word, limits.cwd);
-    if (path) return `« ${path} » est hors de la copie de travail.`;
+    const leaves = outside(word, limits.cwd) ?? throughLink(word, limits.cwd);
+    if (leaves) return `« ${leaves} » est hors de la copie de travail.`;
   }
   return null;
 }
@@ -129,9 +147,21 @@ export function verdict(call: { tool_name?: unknown; tool_input?: unknown }, lim
     if (input.run_in_background === true) return 'Pas de programme laissé en arrière-plan : lance-le, attends-le, puis termine.';
     return problemWith(String(input.command ?? ''), limits);
   }
+  // A search pattern can hold a path too, and several at once: {a,../b}.
+  if (call.tool_name === 'Glob') {
+    const from = path.resolve(limits.cwd, typeof input.path === 'string' ? input.path : '.');
+    const pattern = String(input.pattern ?? '');
+    for (const [i, piece] of pattern.split(/[{},]/).entries()) {
+      const whole = path.isAbsolute(piece) && (i === 0 || /^[A-Za-z]:/.test(piece)) ? piece : path.join(from, piece);
+      // Up to its first wildcard, it is a real folder.
+      if (outside(whole, limits.cwd) || outside(real(whole.split(/[*?[]/)[0]!), real(limits.cwd))) return `« ${pattern} » est hors de la copie de travail.`;
+    }
+  }
   const file = input.file_path ?? input.path ?? input.notebook_path;
   if (typeof file === 'string') {
-    const leaves = outside(path.isAbsolute(file) ? file : path.join(limits.cwd, file), limits.cwd);
+    const whole = path.isAbsolute(file) ? file : path.join(limits.cwd, file);
+    // Also through a link: the text of a path does not say where it leads.
+    const leaves = outside(whole, limits.cwd) ?? outside(real(whole), real(limits.cwd));
     if (leaves) return `« ${leaves} » est hors de la copie de travail.`;
     if (call.tool_name !== 'Read' && /(^|[\\/])\.git([\\/]|$)/.test(file)) return 'Le dossier .git est géré par Atlas.';
   }

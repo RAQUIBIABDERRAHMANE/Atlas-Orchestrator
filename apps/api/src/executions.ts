@@ -5,19 +5,20 @@ import {
   launchGroupSchema, type LaunchPreview, launchSchema, type Pause, pauseSchema, type Project, type Runner, type RuntimeState, solveConflictSchema, type Task,
 } from '@atlas/shared';
 import type { z } from 'zod';
+import type { Answer } from './adapters/types.js';
 import { Agents } from './agents.js';
 import { Audit } from './audit.js';
 import { Combined, sidesOf } from './combined.js';
-import { Commands } from './commands.js';
+import { CHECK, Commands } from './commands.js';
 import { Conflicts, QUESTION, questionIn } from './conflicts.js';
 import { block, ProjectContext } from './context.js';
 import { Checks } from './checks.js';
 import { Database } from './database.js';
-import { beginMerge, checkout, commitsBetween, contains, GitProblem, head, merging, type RepositorySnapshot, unfinished } from './git.js';
+import { beginMerge, checkout, commitsBetween, contains, GitProblem, head, merging, newInstallSteps, type RepositorySnapshot, unfinished } from './git.js';
 import { ZodPipe } from './http.js';
 import { Live } from './live.js';
 import { definitionChecksum, Planning } from './planning.js';
-import { capture, isSameProcess, stopTree } from './processes.js';
+import { capture, isSameProcess, stopLeftovers } from './processes.js';
 import { Projects } from './projects.js';
 import { redactLog } from './redact.js';
 import { runSession, type SessionResult } from './session.js';
@@ -117,10 +118,10 @@ export class Executions implements OnModuleDestroy {
   private async recover(row: Row) {
     const id = row.id as string;
     const pid = row.pid as number | null;
-    const same = pid ? await isSameProcess(pid, row.process_started as number) : false;
     // Without an answer from Windows, it may still run.
-    const gone = same ? await stopTree(pid!, row.process_started as number) : same === false;
+    const gone = !pid || (await stopLeftovers(pid, row.process_started as number));
     const w = this.workspaces.ofTask(row.task_id as string);
+    if (gone && w) await this.workspaces.unlock(w);
     const merge = this.conflicts.of(id);
     if (merge) {
       const settled = gone && (await this.putBack(row.task_id as string, w));
@@ -545,7 +546,7 @@ export class Executions implements OnModuleDestroy {
     if (signal.aborted) return this.conclude(id, early());
     if (!(await this.putBack(task.id, w))) return this.conclude(id, { status: 'Failed', error: 'Non démarrée. Atlas n’a pas pu remettre en ordre la copie de travail après un conflit. Regarde-la dans la page Git.' });
     if (!w.preparedAt) {
-      const problem = project.setupCommand ? await this.prepare(id, project.setupCommand, w, signal) : null;
+      const problem = project.setupCommand ? await this.prepare(id, project, task, w, signal) : null;
       if (signal.aborted) return this.conclude(id, early());
       if (problem) return this.conclude(id, { status: 'Failed', error: problem });
       this.workspaces.prepared(w.id);
@@ -585,22 +586,17 @@ export class Executions implements OnModuleDestroy {
       },
       ask: async ({ id: call, command, purpose }) => {
         // Read again: the owner may have allowed or withdrawn a command since.
-        const known = this.commands.known(this.projects.get(project.id), command, w.path);
-        if (known) return known;
-        const { id: request, answer } = this.commands.ask({ projectId: project.id, taskId: task.id, executionId: id }, command, purpose);
-        requests.set(call, request);
-        this.write(id, 'notice', `Attend ton accord : ${command}`);
-        this.asking.set(id, (this.asking.get(id) ?? 0) + 1);
-        this.slots.release(id);
-        this.pages.changed();
-        const given = await answer;
-        await new Promise<void>((go) => {
-          this.returning.push({ id, go });
-          this.pump();
-        });
-        this.noLongerAsking(id);
-        this.write(id, 'notice', given.allowed ? 'Tu as autorisé cette commande.' : 'Tu as refusé cette commande.');
-        return given;
+        const now = this.projects.get(project.id);
+        const known = this.commands.known(now, command, w.path);
+        // The agent wrote part of what a check runs: isolated like Atlas's own, unless the owner chose otherwise for it.
+        if (known?.why === CHECK && now.checks.some((c) => c.isolated && c.command.trim() === command.trim())) {
+          const contained = await this.checks.contained(w.path, command);
+          if (contained) {
+            this.write(id, 'notice', `Vérification du projet lancée isolée : ${command}`);
+            return { ...known, command: contained };
+          }
+        } else if (known) return known;
+        return this.askOwner(id, project, task, command, purpose, (request) => requests.set(call, request));
       },
       forget: (call) => {
         const request = requests.get(call);
@@ -617,6 +613,24 @@ export class Executions implements OnModuleDestroy {
       },
     });
     return session;
+  }
+
+  /** Asks and waits, as long as it takes. Its place goes to others meanwhile. */
+  private async askOwner(id: string, project: Project, task: Task, command: string, purpose: string, asked: (request: string) => void = () => {}): Promise<Answer> {
+    const { id: request, answer } = this.commands.ask({ projectId: project.id, taskId: task.id, executionId: id }, command, purpose);
+    asked(request);
+    this.write(id, 'notice', `Attend ton accord : ${command}`);
+    this.asking.set(id, (this.asking.get(id) ?? 0) + 1);
+    this.slots.release(id);
+    this.pages.changed();
+    const given = await answer;
+    await new Promise<void>((go) => {
+      this.returning.push({ id, go });
+      this.pump();
+    });
+    this.noLongerAsking(id);
+    this.write(id, 'notice', given.allowed ? 'Tu as autorisé cette commande.' : 'Tu as refusé cette commande.');
+    return given;
   }
 
   /** Joins finished work with what contradicts it. Whatever happens, the copy ends on a commit without anything half done. */
@@ -662,7 +676,7 @@ export class Executions implements OnModuleDestroy {
         if (left.length) outcome = { status: 'Failed', error: `Des marques de conflit restent dans : ${left.join(', ')}.` };
         else if (!question) {
           // The other side may need more dependencies than the ones prepared for this copy.
-          const problem = project.setupCommand ? await this.prepare(id, project.setupCommand, w, signal) : null;
+          const problem = project.setupCommand ? await this.prepare(id, project, task, w, signal) : null;
           if (!signal.aborted) {
             solution = await this.workspaces.joined(w, { ours, theirs, before: before.repository, known, message: this.commitMessage(r, 'conflit réglé') });
             if (problem) solution.notices.push(problem.replace(' L’agent n’a pas démarré.', ''));
@@ -729,10 +743,24 @@ export class Executions implements OnModuleDestroy {
     return { status: 'Failed', error: `${name} s’est arrêté (code ${s.exitCode}). ${s.stderr.slice(-600)}`.trim(), retryable: true };
   }
 
-  private async prepare(id: string, command: string, w: WorkspaceRow, signal: AbortSignal): Promise<string | null> {
+  private async prepare(id: string, project: Project, task: Task, w: WorkspaceRow, signal: AbortSignal): Promise<string | null> {
+    const command = project.setupCommand!;
+    const steps = await newInstallSteps(placeOf(w), command, await head({ repo: w.repositoryPath }));
+    const known = steps.length ? this.commands.known(this.projects.get(project.id), command, w.path) : null;
+    // Being one of the checks is no permission here: those run isolated, and this does not.
+    if (steps.length && (!known?.allowed || known.why === CHECK)) {
+      const stopped = new Promise<null>((r) => signal.addEventListener('abort', () => r(null), { once: true }));
+      const given = await Promise.race([this.askOwner(id, project, task, command, `Préparer la copie de travail. Un agent a changé ce que cette commande lance sur ton PC, et ce travail n’est pas encore dans ta branche :\n${steps.slice(0, 10).join('\n')}`), stopped]);
+      if (!given || signal.aborted) return null;
+      if (!given.allowed) return `Tu as refusé la commande de préparation « ${command} ». L’agent n’a pas démarré.`;
+    }
     this.write(id, 'command', command);
     const shell = process.platform === 'win32' ? { command: process.env.ComSpec ?? 'cmd.exe', args: ['/d', '/s', '/c', `"${command}"`] } : { command: '/bin/sh', args: ['-c', command] };
-    const { code, stdout, stderr, problem } = await capture(shell, { cwd: w.path, timeoutMs: SETUP_TIMEOUT, signal, verbatim: true, limit: 200_000 });
+    const { code, stdout, stderr, problem } = await capture(shell, {
+      cwd: w.path, timeoutMs: SETUP_TIMEOUT, signal, verbatim: true, limit: 200_000,
+      // After a crash, Atlas must find it: it writes in the copy too.
+      onSpawn: (pid) => void this.db.sql.prepare('UPDATE executions SET pid = ?, process_started = ? WHERE id = ?').run(pid, Date.now(), id),
+    });
     const text = [stdout, stderr].map((t) => t.trim()).filter(Boolean).join('\n');
     if (text) this.write(id, code === 0 ? 'output' : 'error', text.slice(-EVENT_LIMIT));
     return code === 0 ? null : `La commande de préparation « ${command} » a échoué (${problem === 'timeout' ? 'délai dépassé' : `code ${code}`}). L’agent n’a pas démarré.`;

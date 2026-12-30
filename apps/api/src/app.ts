@@ -12,6 +12,7 @@ import { ADAPTERS, Agents, AgentsController } from './agents.js';
 import { Audit, AuditController } from './audit.js';
 import { Autopilot, AutopilotController } from './autopilot.js';
 import { Conflicts } from './conflicts.js';
+import { applyRestore, Backups, BackupsController, DATABASE_FILE, RESTART } from './backups.js';
 import { Checks, ChecksController, SANDBOX } from './checks.js';
 import { Chat, ChatController } from './chat.js';
 import { ATLAS_PORTS, Commands, CommandsController } from './commands.js';
@@ -22,6 +23,7 @@ import { ProjectContext } from './context.js';
 import { Database } from './database.js';
 import { Documents, DocumentsController } from './documents.js';
 import { Executions, ExecutionsController } from './executions.js';
+import { Exports, ExportsController } from './exports.js';
 import { ErrorFilter, localOnly } from './http.js';
 import { Live, LiveController } from './live.js';
 import { MetricsController, MetricsService } from './metrics.js';
@@ -56,17 +58,20 @@ export interface AppOptions {
   codex?: Command;
   /** Used when the owner chose no folder in the settings. */
   worktrees?: string;
+  /** Closes this application and opens a new one. Without it, a restored copy waits for the next start. */
+  restart?: () => void;
 }
 
 /** After `listen`, call `start(app)`: it resumes work this process now owns. */
-export async function createApp({ databaseFile, allowedPorts, quiet, claude = claudeCommand(), codex = codexCommand(), worktrees = process.env.ATLAS_WORKTREES_PATH ?? defaultWorktrees() }: AppOptions) {
+export async function createApp({ databaseFile, allowedPorts, quiet, claude = claudeCommand(), codex = codexCommand(), worktrees = process.env.ATLAS_WORKTREES_PATH ?? defaultWorktrees(), restart = () => {} }: AppOptions) {
+  applyRestore(databaseFile);
   const db = new Database(databaseFile);
   // An empty folder of its own, so Claude Code never starts inside a project.
   const cwd = path.join(databaseFile === ':memory:' ? path.join(tmpdir(), 'atlas') : path.dirname(databaseFile), 'claude-empty');
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
-      controllers: [HealthController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController],
+      controllers: [HealthController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController, BackupsController, ExportsController],
       providers: [
         { provide: Database, useValue: db },
         { provide: Claude, useValue: new Claude(claude, cwd) },
@@ -74,7 +79,9 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
         { provide: SANDBOX, useValue: codexSandbox(codex) },
         { provide: WORKTREES_DIR, useValue: worktrees },
         { provide: ATLAS_PORTS, useValue: allowedPorts },
-        Audit, Slots, Live, Checks, Commands, Combined, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService,
+        { provide: DATABASE_FILE, useValue: databaseFile },
+        { provide: RESTART, useValue: restart },
+        Audit, Slots, Live, Checks, Commands, Combined, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService, Backups, Exports,
       ],
     },
     { bodyParser: false, ...(quiet && { logger: false as const }) },
@@ -93,6 +100,8 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
 }
 
 export async function start(app: NestExpressApplication) {
+  // First: a copy of the data as the last Atlas left them.
+  app.get(Backups).start();
   app.get(Runs).start();
   await app.get(Checks).start();
   await app.get(Executions).start();

@@ -39,6 +39,8 @@ export interface Answer {
   allowed: boolean;
   /** Why not, for the agent. */
   reason: string;
+  /** What to run in place of what it asked: the same, isolated. */
+  command?: string;
 }
 /** Everything that is specific to one CLI. The prompt always goes to standard input. */
 export interface Adapter {

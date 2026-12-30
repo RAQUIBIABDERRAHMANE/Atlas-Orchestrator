@@ -53,6 +53,8 @@ export async function chatChecks({ page, base, repo, check, shot }) {
   await prd.getByRole('textbox', { name: 'Texte (Markdown)' }).fill('# PRD\n\nCorrigé à la main.');
   await button(prd, 'Enregistrer la version 3').click();
   check('chat: the owner can write it too', await visible(prd.getByText('Corrigé à la main.')));
+  // The new version has just taken the place of the old one: a click while the card still moves is lost.
+  await page.waitForTimeout(300);
   await button(prd, 'Approuver').click();
   check('chat: an approved PRD leaves', await gone(prd));
 

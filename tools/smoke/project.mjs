@@ -1,5 +1,7 @@
 // A small project led by Atlas with the real Claude Code, from the idea to the first task checked. Consumes some quota.
 // Usage: npm run smoke:project [-- number of agent tasks to follow]. The folder it names at the end can be deleted.
+// With `-- all`: the whole project with Claude Code and Codex, two tasks that contradict each other on purpose, then reviews and the owner's merge.
+// With ATLAS_CLAUDE_PATH and ATLAS_CODEX_PATH set to tools/fakes, it is a rehearsal that costs nothing.
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -8,7 +10,9 @@ import path from 'node:path';
 const root = path.resolve(import.meta.dirname, '../..');
 const temp = mkdtempSync(path.join(tmpdir(), 'atlas-project-'));
 const repo = path.join(temp, 'repo');
-const wanted = Number(process.argv[2] ?? 1);
+const all = process.argv[2] === 'all';
+const wanted = all ? Infinity : Number(process.argv[2] ?? 1);
+const rehearsal = !!process.env.ATLAS_CLAUDE_PATH?.endsWith('.mjs');
 const git = (...a) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@localhost', ...a], { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
 mkdirSync(repo);
 git('init', '-q', '-b', 'main');
@@ -58,7 +62,7 @@ try {
     await until('answer', 4, async () => (await messages()).length >= n + 2 && !(await messages()).some((m) => ['Queued', 'Running'].includes(m.run?.status)));
     say('ATLAS', (await messages()).at(-1).content.slice(0, 700));
   };
-  await tell('Je veux une petite page pour un restaurant : elle affiche le menu du jour lu dans un fichier, et le personnel change ce fichier à la main. Très simple, avec Node.js, sans aucune bibliothèque à installer.');
+  await tell(`${rehearsal ? 'RECAP ' : ''}Je veux une petite page pour un restaurant : elle affiche le menu du jour lu dans un fichier, et le personnel change ce fichier à la main. Très simple, avec Node.js, sans aucune bibliothèque à installer.${all ? ' Le plan doit tenir en trois tâches au plus.' : ''}`);
   for (let turn = 0; !(await desk()).recap && turn < 3; turn++) await tell('Fais au plus simple pour tout le reste, je te fais confiance sur les détails : un seul restaurant, une seule langue, pas de comptes, utilisé sur un seul PC.');
   const { recap } = await desk();
   if (!check('a recap is proposed', !!recap)) throw new Error('no recap');
@@ -82,7 +86,7 @@ try {
   // A remark on a passage.
   const url = `${at}/documents/${types[0]}`;
   const first = await call('GET', `${url}/versions/1`);
-  const quote = first.content.split('\n').map((l) => l.trim()).find((l) => /^[A-ZÀ-Ü][^|*`#\[\]]{40,200}$/.test(l)) ?? first.content.split('\n').find((l) => l.length > 30);
+  const quote = first.content.split('\n').map((l) => l.trim()).find((l) => /^[A-ZÀ-Ü][^|*`#\[\]]{40,200}$/.test(l)) ?? first.content.split('\n').toSorted((a, b) => b.length - a.length)[0];
   say('REMARK on', quote);
   await call('POST', `${url}/versions/1/comments`, { quote, comment: 'Ajoute ici que la page doit rester lisible sur un téléphone de 360 pixels de large.' });
   await call('POST', `${url}/versions/1/comments/send`, {});
@@ -107,14 +111,32 @@ try {
   say('CHECKS', JSON.stringify(proposed));
   check('it proposes checks', !!proposed?.checks.length);
   // These run on this PC with the owner's rights: only the plain ones.
-  const plain = (c) => !c || /^(npm (ci|install|i|test|run [\w:-]+)( --[\w-]+)*|node --(test|check)[ \w./*-]*|node --version|echo [\w ]+)$/.test(c);
+  const plain = (c) => !c || /^(npm (ci|install|i|test|run [\w:-]+)( --[\w-]+)*|node --(test|check)[ \w./*-]*|node --version|echo [\w ]+|exit 0)$/.test(c);
   if (!check('the commands are plain ones', !proposed || (plain(proposed.setupCommand) && proposed.checks.every((c) => plain(c.command))))) throw new Error('not run');
+  if (all) {
+    // The owner edits the plan before approving it: work for both agents, and two last tasks that write at the same place.
+    const mine = plan.tasks.filter((t) => t.agent !== 'owner');
+    const change = async (t, body) => Object.assign(t, await call('PATCH', `/tasks/${t.id}`, { version: t.version, ...body }));
+    await change(mine.at(-1), { agent: 'codex', acceptanceCriteria: [...mine.at(-1).acceptanceCriteria, 'Les tests existants passent toujours.'] });
+    const last = mine.filter((t) => !mine.some((x) => x.dependsOn.includes(t.id)));
+    for (const [agent, line] of [['claude', 'Ouvert de midi à 14 h, du lundi au samedi.'], ['codex', 'Le pain et l’eau sont offerts.']]) {
+      plan.tasks.push(await call('POST', `${at}/tasks`, {
+        title: `${rehearsal ? 'COMMUN ' : ''}Une phrase sous le titre : ${line}`, agent, dependsOn: last.map((t) => t.id),
+        description: `Juste après le grand titre de la page, et avant tout le reste, ajoute un seul paragraphe avec ce texte exact : « ${line} »`,
+        acceptanceCriteria: [`La page affiche « ${line} » juste sous le grand titre`, 'Un test le vérifie'],
+      }));
+    }
+    check('both agents have work', ['claude', 'codex'].every((a) => plan.tasks.some((t) => t.agent === a)));
+    const refused = await call('POST', `/tasks/${mine[0].id}/launch`, { version: mine[0].version, model: null, effort: null, timeoutMinutes: 5 }).then(() => false, () => true);
+    check('nothing can start before the plan is approved', refused);
+  }
   await call('POST', `${at}/plan/approve`, { tasks: plan.tasks.map(({ id, version }) => ({ id, version })), start: true, ...(proposed && { checksRunId: proposed.runId }) });
 
   // The owner answers, Atlas leads.
   const news = async () => (await messages()).filter((m) => m.role === 'atlas' && !m.run && /T-\d+/.test(m.content));
   const agentTasks = plan.tasks.filter((t) => t.agent !== 'owner').length;
-  await until('news', 30, async () => {
+  const seen = new Set();
+  await until('news', all ? 90 : 30, async () => {
     for (const q of await call('GET', `/commands?projectId=${p.id}`)) {
       const ok = /^(npm (test|install|run [\w:-]+)|node --(test|check)[ \w./*-]*|mkdir [\w ./-]+)$/.test(q.command);
       say(`ASKED ${q.command} | ${q.warnings.join(' ')} -> ${ok ? 'once' : 'refuse'}`);
@@ -124,13 +146,43 @@ try {
       say(`OWNER TASK T-${t.number} ${t.title}`);
       await call('POST', `/tasks/${t.id}/answer`, { version: t.version, answer: 'Oui, au plus simple.' });
     }
-    return (await news()).length >= Math.min(wanted, agentTasks);
+    if (!all) return (await news()).length >= Math.min(wanted, agentTasks);
+    const { work, conflicts, problems } = await call('GET', `${at}/autopilot`);
+    for (const c of conflicts) {
+      const now = `T-${c.taskNumber} ${c.files.map((x) => x.path).join(', ')} ${c.result ?? (c.solving ? 'an agent is on it' : 'waiting')}`;
+      if (!seen.has(now)) say(`CONFLICT ${now}`, c.question ?? c.error ?? '');
+      seen.add(now);
+      if (c.question && !c.solving) await call('POST', `/tasks/${c.taskId}/conflict`, { version: (await call('GET', `/tasks/${c.taskId}`)).task.version, instructions: 'Garde les deux phrases, une par ligne, les horaires en premier.' }).catch((e) => say(e.message));
+    }
+    for (const x of problems) if (!seen.has(x.reason)) {
+      seen.add(x.reason);
+      say('PROBLEM', x.reason);
+    }
+    return work.filter((w) => !w.problem && !w.conflict).length === agentTasks;
   });
   for (const m of await news()) say('NEWS', m.content);
   const state = await call('GET', `${at}/autopilot`);
   say('STATE', JSON.stringify(state).slice(0, 900));
   check('a first task is finished, checked and combined', state.work.some((w) => !w.problem));
   check('the main branch did not move', git('rev-parse', 'main') === main && git('status', '--porcelain') === '');
+  if (all) {
+    check('two finished tasks contradicted each other', seen.size > 0 && [...seen].some((x) => x.startsWith('T-')));
+    const states = async () => (await call('GET', `${at}/plan`)).tasks;
+    check('no task is done before a review', (await states()).filter((t) => t.agent !== 'owner').every((t) => t.status !== 'Done'));
+    for (const t of (await states()).filter((x) => x.agent !== 'owner')) {
+      const r = await call('GET', `/tasks/${t.id}/review`);
+      const passed = r.checks.length > 0 && r.checks.every((c) => c.run?.status === 'Passed');
+      check(`T-${t.number}: its checks passed on the commit under review`, passed);
+      if (passed) await call('POST', `/tasks/${t.id}/review`, { version: r.task.version, commit: r.commit, result: 'Approved', criteria: r.task.acceptanceCriteria.map(() => ({ verdict: 'met', note: 'Accepté par l’essai automatique, d’après les vérifications.' })) });
+    }
+    check('every task is done', (await states()).every((t) => t.status === 'Done'));
+    const { branch } = await call('GET', `${at}/autopilot`);
+    git('merge', '-q', '--no-edit', branch);
+    say('MERGED BY THE OWNER', git('log', '--oneline', '-1'), '|', git('ls-files').replaceAll('\n', ', '));
+    check('nothing is left out of the owner’s branch', git('status', '--porcelain') === '');
+    say('EXPORT', JSON.stringify(await call('POST', `${at}/export`)));
+    say('METRICS', JSON.stringify(await call('GET', `/metrics?projectId=${p.id}`).catch(() => null)).slice(0, 600));
+  }
 } catch (e) {
   console.error(e, log.slice(-1500));
   process.exitCode = 1;

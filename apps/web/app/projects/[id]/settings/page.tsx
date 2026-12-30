@@ -1,6 +1,7 @@
 'use client';
 import type { AllowedCommand, Project } from '@atlas/shared';
 import { useState } from 'react';
+import { ExportPanel } from '@/components/atlas/backups';
 import { useProject } from '@/components/atlas/project-context';
 import { FormMessage, ProjectFields, useSave, valuesOf } from '@/components/atlas/project-form';
 import { Loaded, Panel } from '@/components/atlas/ui';
@@ -137,10 +138,13 @@ export default function ProjectSettings() {
 
   if (project.status === 'Archived') {
     return (
-      <Panel title="Projet archivé">
-        <p className="mb-4 text-body-regular text-text-secondary">Archivé le {formatDate(project.archivedAt!)}. Rouvre-le pour le modifier ; il retrouvera son statut précédent.</p>
-        <Button onClick={() => void move('reopen').catch(() => {})}>Rouvrir le projet</Button>
-      </Panel>
+      <div className="flex flex-col gap-6">
+        <Panel title="Projet archivé">
+          <p className="mb-4 text-body-regular text-text-secondary">Archivé le {formatDate(project.archivedAt!)}. Rouvre-le pour le modifier ; il retrouvera son statut précédent.</p>
+          <Button onClick={() => void move('reopen').catch(() => {})}>Rouvrir le projet</Button>
+        </Panel>
+        <ExportPanel project={project} />
+      </div>
     );
   }
   return (
@@ -149,6 +153,7 @@ export default function ProjectSettings() {
         <EditForm project={project} onSaved={setProject} />
       </Panel>
       <AllowedCommands projectId={project.id} />
+      <ExportPanel project={project} />
       <Panel title="Archiver le projet">
         <p className="mb-4 text-body-regular text-text-secondary">Le projet quitte la liste principale et n’est plus modifiable. Rien n’est supprimé et tu peux le rouvrir.</p>
         <Button variant="secondary" onClick={() => setAsking(true)}>
