@@ -1,5 +1,6 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { zoneFor } from '../src/clock.js';
+import { childEnv } from '../src/processes.js';
 
 it('follows the hour of the PC when Node has older rules', () => {
   expect(zoneFor(60, 60)).toBeNull();
@@ -9,4 +10,13 @@ it('follows the hour of the PC when Node has older rules', () => {
     const [, sign, h = '0'] = /GMT([+-])?(\d\d)?/.exec(at)!;
     expect(Number(h) * 60 * (sign === '-' ? -1 : 1)).toBe(pc);
   }
+});
+
+it('keeps that correction to itself', () => {
+  vi.stubEnv('TZ', 'Etc/GMT');
+  vi.stubEnv('ATLAS_CLOCK', 'corrected');
+  expect(childEnv().TZ).toBeUndefined();
+  vi.stubEnv('ATLAS_CLOCK', undefined);
+  expect(childEnv().TZ).toBe('Etc/GMT'); // the owner's own choice
+  vi.unstubAllEnvs();
 });

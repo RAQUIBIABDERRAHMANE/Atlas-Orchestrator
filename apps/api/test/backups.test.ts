@@ -97,7 +97,7 @@ describe('going back to a copy', () => {
     put('coupe.sqlite', good.subarray(0, 40_960));
     put('autre.sqlite', '', 'CREATE TABLE a (x)');
     put('plus-recente.sqlite', good, "INSERT INTO schema_migrations VALUES ('0099_futur.sql', 'x', 't')");
-    put('autre-edition.sqlite', good, "UPDATE schema_migrations SET checksum = 'x' WHERE name LIKE '0004%'");
+    put('modifiee.sqlite', good, "UPDATE schema_migrations SET checksum = 'x' WHERE name LIKE '0004%'");
     put('trouee.sqlite', good, "PRAGMA foreign_keys = OFF; INSERT INTO documents VALUES ('d', 'personne', 'prd', 't')");
     const said = async (name: string) => {
       const r = await restore(app, name);
@@ -105,7 +105,7 @@ describe('going back to a copy', () => {
       return `${r.status} ${r.body.message}`;
     };
     for (const name of ['texte.sqlite', 'coupe.sqlite', 'vide.sqlite', 'autre.sqlite']) expect(await said(name), name).toMatch(/^409 (Ce fichier n’est pas une sauvegarde|Cette sauvegarde est abîmée)/);
-    for (const name of ['plus-recente.sqlite', 'autre-edition.sqlite']) expect(await said(name), name).toContain('autre édition');
+    for (const name of ['plus-recente.sqlite', 'modifiee.sqlite']) expect(await said(name), name).toContain('plus récente ou modifiée');
     expect(await said('trouee.sqlite')).toContain('incomplète');
     for (const name of ['../atlas.sqlite', 'inconnue.sqlite']) expect(await said(name), name).toMatch(/^404/);
     expect(readdirSync(path.dirname(file)).filter((f) => f.includes('.restore'))).toEqual([]);

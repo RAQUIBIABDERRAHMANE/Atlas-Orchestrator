@@ -189,7 +189,7 @@ A command allowed for good can be withdrawn in the project's settings.
 
 **Restoring** checks the backup first, keeps a copy of the current data, then opens Atlas again with agents paused. Branches and commits are not changed: if Git is ahead of the restored data, Atlas continues beside the newer work. Stop the agents before you restore.
 
-**An export**, from a project's settings, writes its documents, decisions, tasks, reviews, conversations and history to `data/exports`. Text that looks like a key or a password is masked. It is meant to be read, not to be restored.
+**An export**, from a project's settings, writes its documents, decisions, tasks, reviews, conversations and history to `data/exports`. What looks like a key, or follows words such as "password:", is masked; read the files again before you share them. An export is meant to be read, not to be restored.
 
 </details>
 

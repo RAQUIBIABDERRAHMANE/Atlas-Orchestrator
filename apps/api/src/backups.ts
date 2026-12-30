@@ -37,7 +37,7 @@ function problemWith(sql: DatabaseSync): string | null {
   const known = new Map(readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).map((f) => [f, createHash('sha256').update(readFileSync(path.join(MIGRATIONS, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
   const applied = sql.prepare('SELECT name, checksum FROM schema_migrations').all();
   if (!applied.length) return 'Ce fichier n’est pas une sauvegarde d’Atlas.';
-  if (applied.some((m) => known.get(m.name as string) !== m.checksum)) return 'Cette sauvegarde vient d’une version plus récente d’Atlas, ou d’une autre édition. Celle-ci ne peut pas la lire.';
+  if (applied.some((m) => known.get(m.name as string) !== m.checksum)) return 'Cette sauvegarde vient d’une version d’Atlas plus récente ou modifiée. Celle-ci ne peut pas la lire.';
   if (sql.prepare('PRAGMA foreign_key_check').get()) return 'Cette sauvegarde est incomplète. Choisis-en une autre.';
   return null;
 }

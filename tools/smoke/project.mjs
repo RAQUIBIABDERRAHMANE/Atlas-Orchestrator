@@ -111,7 +111,7 @@ try {
   say('CHECKS', JSON.stringify(proposed));
   check('it proposes checks', !!proposed?.checks.length);
   // These run on this PC with the owner's rights: only the plain ones.
-  const plain = (c) => !c || /^(npm (ci|install|i|test|run [\w:-]+)( --[\w-]+)*|node --(test|check)[ \w./*-]*|node --version|echo [\w ]+|exit 0)$/.test(c);
+  const plain = (c) => !c || /^(npm (ci|install|i|test|run [\w:-]+)( --[\w-]+)*|node --(test|check)[ \w./*-]*|node --version|echo [\w ]+)$/.test(c) || (rehearsal && c === 'exit 0');
   if (!check('the commands are plain ones', !proposed || (plain(proposed.setupCommand) && proposed.checks.every((c) => plain(c.command))))) throw new Error('not run');
   if (all) {
     // The owner edits the plan before approving it: work for both agents, and two last tasks that write at the same place.
@@ -127,8 +127,8 @@ try {
       }));
     }
     check('both agents have work', ['claude', 'codex'].every((a) => plan.tasks.some((t) => t.agent === a)));
-    const refused = await call('POST', `/tasks/${mine[0].id}/launch`, { version: mine[0].version, model: null, effort: null, timeoutMinutes: 5 }).then(() => false, () => true);
-    check('nothing can start before the plan is approved', refused);
+    const refused = await call('POST', `/tasks/${mine[0].id}/launch`, { version: mine[0].version, model: null, effort: null, timeoutMinutes: 5 }).then(() => '', (e) => e.message);
+    check('nothing can start before the plan is approved', refused.includes('pas approuvée'));
   }
   await call('POST', `${at}/plan/approve`, { tasks: plan.tasks.map(({ id, version }) => ({ id, version })), start: true, ...(proposed && { checksRunId: proposed.runId }) });
 
@@ -136,6 +136,7 @@ try {
   const news = async () => (await messages()).filter((m) => m.role === 'atlas' && !m.run && /T-\d+/.test(m.content));
   const agentTasks = plan.tasks.filter((t) => t.agent !== 'owner').length;
   const seen = new Set();
+  const contradicted = new Set();
   await until('news', all ? 90 : 30, async () => {
     for (const q of await call('GET', `/commands?projectId=${p.id}`)) {
       const ok = /^(npm (test|install|run [\w:-]+)|node --(test|check)[ \w./*-]*|mkdir [\w ./-]+)$/.test(q.command);
@@ -149,6 +150,7 @@ try {
     if (!all) return (await news()).length >= Math.min(wanted, agentTasks);
     const { work, conflicts, problems } = await call('GET', `${at}/autopilot`);
     for (const c of conflicts) {
+      contradicted.add(c.taskNumber);
       const now = `T-${c.taskNumber} ${c.files.map((x) => x.path).join(', ')} ${c.result ?? (c.solving ? 'an agent is on it' : 'waiting')}`;
       if (!seen.has(now)) say(`CONFLICT ${now}`, c.question ?? c.error ?? '');
       seen.add(now);
@@ -166,7 +168,7 @@ try {
   check('a first task is finished, checked and combined', state.work.some((w) => !w.problem));
   check('the main branch did not move', git('rev-parse', 'main') === main && git('status', '--porcelain') === '');
   if (all) {
-    check('two finished tasks contradicted each other', seen.size > 0 && [...seen].some((x) => x.startsWith('T-')));
+    check('two finished tasks contradicted each other', contradicted.size > 0);
     const states = async () => (await call('GET', `${at}/plan`)).tasks;
     check('no task is done before a review', (await states()).filter((t) => t.agent !== 'owner').every((t) => t.status !== 'Done'));
     for (const t of (await states()).filter((x) => x.agent !== 'owner')) {
@@ -180,6 +182,13 @@ try {
     git('merge', '-q', '--no-edit', branch);
     say('MERGED BY THE OWNER', git('log', '--oneline', '-1'), '|', git('ls-files').replaceAll('\n', ', '));
     check('nothing is left out of the owner’s branch', git('status', '--porcelain') === '');
+    // What the owner has at the end: it must work there, with nothing lost in the conflict.
+    for (const command of [proposed.setupCommand, ...proposed.checks.map((c) => c.command)].filter(Boolean)) {
+      const r = spawnSync(command, { cwd: repo, shell: true, encoding: 'utf8', timeout: 180_000, windowsHide: true });
+      if (!check(`on the owner’s branch: ${command}`, r.status === 0)) say(r.stdout.slice(-1500), r.stderr.slice(-1500));
+    }
+    if (rehearsal) check('the merged work holds both versions', git('show', 'main:commun.txt').split('\n').length === 2);
+    else for (const words of ['Ouvert de midi à 14 h, du lundi au samedi.', 'Le pain et l’eau sont offerts.']) check(`the merged work holds « ${words} »`, git('grep', '-hI', '').includes(words));
     say('EXPORT', JSON.stringify(await call('POST', `${at}/export`)));
     say('METRICS', JSON.stringify(await call('GET', `/metrics?projectId=${p.id}`).catch(() => null)).slice(0, 600));
   }

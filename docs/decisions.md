@@ -140,7 +140,7 @@
 
 ## 2026-12-30 — Backup, restore and export
 - **A backup is one file with all of Atlas's data.** It gets its name only once it is complete and readable. One a day while Atlas is open, 7 kept; copies the owner asked for, copies made before an update and copies made before a restore are never removed by Atlas.
-- **Restoring** refuses a damaged file, a file from a newer Atlas or from another edition, and waits for running agents. The backup is checked and brought up to date beside the data, then replaces them while nothing is open. The data it replaces are kept. A crash at any point leaves either the old data or the restored ones.
+- **Restoring** refuses a damaged file, a file from a newer or modified Atlas, and waits for running agents. The backup is checked and brought up to date beside the data, then replaces them while nothing is open. The data it replaces are kept. A crash at any point leaves either the old data or the restored ones.
 - **Atlas starts paused after a restore,** because agents would otherwise go on by themselves from an older state.
 - **Git is not restored.** Branches can then hold later work that Atlas no longer knows. Atlas uses new names beside them, and before it puts a task's copy back it names the later commits `<branch>-recent-<commit>`.
 - **An export is for reading.** Agents' detailed logs are left out, and it says so. Its times carry their offset.

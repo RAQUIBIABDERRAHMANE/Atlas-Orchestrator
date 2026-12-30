@@ -17,7 +17,7 @@ if (process.platform === 'win32' && !process.env.TZ) {
   try {
     const said = execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', '[int][TimeZoneInfo]::Local.GetUtcOffset([DateTime]::Now).TotalMinutes'], { encoding: 'utf8', timeout: 10_000, windowsHide: true, stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     const zone = /^-?\d+$/.test(said) ? zoneFor(Number(said), -new Date().getTimezoneOffset()) : null;
-    if (zone) process.env.TZ = zone;
+    if (zone) Object.assign(process.env, { TZ: zone, ATLAS_CLOCK: 'corrected' });
   } catch {
     // Node's own rules, then.
   }

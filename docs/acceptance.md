@@ -1,6 +1,6 @@
 # Acceptance of the first version
 
-The 14 criteria are those of the product requirements document (PRD). « Tests » are automated, with simulated agents, in `apps/api/test`. « Browser » is `npm run smoke`, on the built app in Chrome. « Real » is `npm run smoke:project -- all` or `npm run smoke:agents`, with the real tools.
+These criteria come from the product requirements document (PRD). « Tests » are automated, with simulated agents, in `apps/api/test`. « Browser » is `npm run smoke`, on the built app in Chrome. « Real » is `npm run smoke:project -- all` or `npm run smoke:agents`, with the real tools.
 
 | # | Criterion | Met | Proof | Limit |
 |---|---|---|---|---|
@@ -14,9 +14,8 @@ The 14 criteria are those of the product requirements document (PRD). « Tests �
 | 8 | Tasks and executions survive a restart | Yes | Tests: `restart`, `crash` and `crash-combined` (Atlas killed at chosen moments, not only closed) | A program started by a command, whose own parent is also gone, can run to its end (risk R11) |
 | 9 | The dashboard and the Kanban show validated states | Yes | Tests: `metrics` (counts exactly what it links to; measures nothing instead of 0 %), `planning` (same moves in the database as on screen). Browser | |
 | 10 | Results, changes, remarks and approvals can be traced | Yes | Tests: `reviews` (evidence tied to the commit; every decision kept in the database itself), `database` (append-only journal), `exports` | |
-| 11 | A connected memory folder is read, and written to after approval | Not in this edition | | Left out of the public version |
-| 12 | Sensitive actions are gated by rules applied when they happen | Yes, with a limit | Tests: `guard`, `commands`, `protections` (attacks by simulated agents), `checks` (never without isolation unless the owner chose so) | On Windows, a program the owner allows for Claude Code runs with their rights, and Atlas cannot control it (risk R1) |
-| 13 | The owner can pause, and stop a session | Yes | Tests: `control`, `processes` (leaves nothing behind). Browser: runtime | A pause stops new starts; agents at work end, unless the owner stops them too |
-| 14 | A failed or uncertain execution is never marked Done | Yes | Tests: `attempts` (goes to review, never to Done), `crash`, `reviews`, `checks` (never turns an interrupted check into a success). Real | |
+| 11 | Sensitive actions are gated by rules applied when they happen | Yes, with a limit | Tests: `guard`, `commands`, `protections` (attacks by simulated agents), `checks` (never without isolation unless the owner chose so) | On Windows, a program the owner allows for Claude Code runs with their rights, and Atlas cannot control it (risk R1) |
+| 12 | The owner can pause, and stop a session | Yes | Tests: `control`, `processes` (leaves nothing behind). Browser: runtime | A pause stops new starts; agents at work end, unless the owner stops them too |
+| 13 | A failed or uncertain execution is never marked Done | Yes | Tests: `attempts` (goes to review, never to Done), `crash`, `reviews`, `checks` (never turns an interrupted check into a success). Real | |
 
 Two other requirements belong to this phase: backup and export, covered by `backups`, `exports` and the browser test; and the protection of backups, **partly met**: they stay on this PC and are never sent anywhere, but they are not encrypted.

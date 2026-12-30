@@ -7,8 +7,10 @@ import { git, setup } from './runtime.js';
 it('writes a project in files that can be read without Atlas', async () => {
   const app = await startApp(path.join(tempDir(), 'atlas.sqlite'));
   const p = await setup(app, { name: 'Con: démo / "été" ', checks: [{ name: 'Tests', command: 'node -e "console.log(\'token=abcdef123456 ```\')"' }] });
+  const { version } = (await app.call('GET', `/api/projects/${p.id}`)).body;
+  await app.call('PATCH', `/api/projects/${p.id}`, { version, description: 'Site du club. password=descr1ption' });
   const c = (await app.call('POST', `/api/projects/${p.id}/conversations`, {})).body;
-  await app.call('POST', `/api/conversations/${c.id}/messages`, { content: `Bonjour, ma clé est sk-${'a'.repeat(30)}` });
+  await app.call('POST', `/api/conversations/${c.id}/messages`, { content: `Bonjour, ma clé est sk-${'a'.repeat(30)}\nmot de passe : conversat1on` });
   const { messages } = await app.until(`/api/conversations/${c.id}`, (x) => x.messages.length === 2);
   expect(messages).toHaveLength(2);
   const items = (await app.call('GET', `/api/projects/${p.id}/items`)).body as { id: number; kind: string; text: string }[];
@@ -19,6 +21,10 @@ it('writes a project in files that can be read without Atlas', async () => {
   await p.verify(first);
   expect((await p.decide(first, 'Changes Requested', { feedback: 'Ajoute le titre.' })).status).toBeLessThan(300);
   await p.add('Seconde', { dependsOn: [first.id] });
+
+  const doc = await app.call('POST', `/api/projects/${p.id}/documents/prd/versions`, { content: '# PRD\n\nCompte de test, token=d0cument99.', changeSummary: 'secret: r3sume99', baseNumber: 0 });
+  expect(doc.status, JSON.stringify(doc.body)).toBeLessThan(300);
+  await app.call('POST', `/api/projects/${p.id}/epics`, { title: 'Accès api_key=ep1c99', objective: 'Ouvrir' });
 
   const branches = git(p.repo, 'for-each-ref');
   const r = await app.call('POST', `/api/projects/${p.id}/export`);
@@ -37,7 +43,7 @@ it('writes a project in files that can be read without Atlas', async () => {
   expect(read('conversations.md')).toContain('> Bonjour, ma clé est [masqué]');
   expect(read('historique.md')).toContain('Revue enregistrée');
   expect(read('LISEZ-MOI.md')).toMatch(/Exporté d’Atlas le .* \d\d:\d\d UTC/);
-  for (const f of files) expect(read(f), f).not.toMatch(/abcdef123456|sk-aaaa|undefined|\[object/);
+  for (const f of files) expect(read(f), f).not.toMatch(/abcdef123456|sk-aaaa|descr1ption|conversat1on|d0cument99|r3sume99|ep1c99|undefined|\[object/);
   // Every link of the summary leads somewhere.
   for (const f of ['LISEZ-MOI.md', 'taches.md']) for (const [, to] of read(f).matchAll(/\]\(([^)]+)\)/g)) expect(existsSync(path.join(folder, to!)), to).toBe(true);
   expect(git(p.repo, 'for-each-ref')).toBe(branches);

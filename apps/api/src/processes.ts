@@ -13,7 +13,8 @@ export const asCommand = (file: string): Command => (/\.[cm]?js$/.test(file) ? {
  * and an agent with a shell must not find tokens lying around. npm and NODE_ENV would change what it builds.
  */
 const PRIVATE = /^(ANTHROPIC|OPENAI|GEMINI|GOOGLE|CODEX_(?!HOME$)|CLAUDE(?!_CONFIG_DIR$)|ATLAS_|npm_|NODE_ENV$|NODE_OPTIONS$|PORT$)|TOKEN|SECRET|PASSW|API_?KEY|PRIVATE_?KEY|CREDENTIAL|CONNECTION_STRING|DATABASE_URL/i;
-export const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !PRIVATE.test(k))) as NodeJS.ProcessEnv;
+/** The zone Atlas gave itself (see clock.ts) stays with it: elsewhere, programs run as in the owner's own terminal. */
+export const childEnv = () => Object.fromEntries(Object.entries(process.env).filter(([k]) => !PRIVATE.test(k) && !(k === 'TZ' && process.env.ATLAS_CLOCK))) as NodeJS.ProcessEnv;
 
 export function killTree(pid: number | undefined) {
   if (!pid) return;

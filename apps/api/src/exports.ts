@@ -6,7 +6,7 @@ import { Audit } from './audit.js';
 import { DATABASE_FILE } from './backups.js';
 import { Database } from './database.js';
 import { Projects } from './projects.js';
-import { maskKeys, redactLog } from './redact.js';
+import { redactLog } from './redact.js';
 import { Reviews } from './reviews.js';
 import { slug } from './workspaces.js';
 
@@ -59,7 +59,7 @@ export class Exports {
     const files = this.pages(project, now.toISOString());
     const root = path.join(path.dirname(this.file), 'exports');
     let n = 1;
-    const target = () => path.join(root, `${slug(project.name) || 'projet'}-${day}${n > 1 ? `-${n}` : ''}`);
+    const target = () => path.join(root, `${slug(redactLog(project.name)) || 'projet'}-${day}${n > 1 ? `-${n}` : ''}`);
     while (existsSync(target())) n++;
     const folder = target();
     // It gets its name only once it is whole.
@@ -93,15 +93,16 @@ export class Exports {
       p.description,
       list([
         `Exporté d’Atlas le ${at(now)}`, `État : ${PROJECT[p.status]}`, `Code : ${p.repositoryPath ? `\`${p.repositoryPath}\` (non copié ici)` : 'aucun dossier associé'}`,
-        ...(p.setupCommand ? [`Préparation : \`${redactLog(p.setupCommand)}\``] : []), ...p.checks.map((c) => `Vérification « ${c.name} » : \`${redactLog(c.command)}\`${c.isolated ? '' : ' (sans isolation)'}`),
+        ...(p.setupCommand ? [`Préparation : \`${p.setupCommand}\``] : []), ...p.checks.map((c) => `Vérification « ${c.name} » : \`${c.command}\`${c.isolated ? '' : ' (sans isolation)'}`),
       ]),
       '## Contenu',
       list([...names.map((f) => `[${f}](${f})`), ...(files.has('taches.md') ? ['`taches/` : une page par tâche, avec ses tentatives, ses vérifications et ses revues'] : []), ...([...files.keys()].some((f) => f.startsWith('documents/versions/')) ? ['`documents/versions/` : toutes les versions des documents'] : [])]),
       '## Ce qui n’y est pas',
-      list(['Le code et les branches : ils sont dans le dossier Git du projet.', 'Le journal détaillé des agents, ligne par ligne : il reste dans Atlas et dans ses sauvegardes.', 'Ce qui ressemble à une clé ou à un mot de passe est remplacé par [masqué].']),
+      list(['Le code et les branches : ils sont dans le dossier Git du projet.', 'Le journal détaillé des agents, ligne par ligne : il reste dans Atlas et dans ses sauvegardes.', 'Ce qui ressemble à une clé, ou suit « mot de passe : », « token : » et les mots de ce genre, est remplacé par [masqué]. Atlas peut masquer un mot en trop, ou ne pas reconnaître un secret : relis avant de partager.']),
       'Cet export se lit sans Atlas. Il ne sert pas à restaurer : pour cela, utilise une sauvegarde.',
     ));
-    return files;
+    // Everything that is written goes through here: these files are made to leave Atlas.
+    return new Map([...files].map(([name, text]) => [name, redactLog(text)]));
   }
 
   private documents(p: Project, files: Map<string, string>) {
@@ -110,9 +111,9 @@ export class Exports {
       const mine = versions.filter((v) => v.type === type);
       const approved = mine.find((v) => v.status === 'Approved');
       const current = approved ?? mine.at(-1)!;
-      const about = (v: Row) => `> ${DOCUMENT_LABELS[type as DocumentType] ?? type}, version ${v.number}, ${DOCUMENT[v.status as string]}. ${WHO[v.source as string]}, le ${at(v.created_at)}${v.approved_at ? `, approuvée le ${at(v.approved_at)}` : ''}.${v.change_summary ? ` ${inline(maskKeys(v.change_summary as string))}` : ''}`;
-      files.set(`documents/${slug(type)}.md`, page(about(current), !approved && '> Aucune version n’est approuvée : voici la dernière.', maskKeys(current.content as string).trimEnd()));
-      if (mine.length > 1) for (const v of mine) files.set(`documents/versions/${slug(type)}-v${v.number}.md`, page(about(v), maskKeys(v.content as string).trimEnd()));
+      const about = (v: Row) => `> ${DOCUMENT_LABELS[type as DocumentType] ?? type}, version ${v.number}, ${DOCUMENT[v.status as string]}. ${WHO[v.source as string]}, le ${at(v.created_at)}${v.approved_at ? `, approuvée le ${at(v.approved_at)}` : ''}.${v.change_summary ? ` ${inline(v.change_summary as string)}` : ''}`;
+      files.set(`documents/${slug(type)}.md`, page(about(current), !approved && '> Aucune version n’est approuvée : voici la dernière.', (current.content as string).trimEnd()));
+      if (mine.length > 1) for (const v of mine) files.set(`documents/versions/${slug(type)}-v${v.number}.md`, page(about(v), (v.content as string).trimEnd()));
     }
   }
 
@@ -124,25 +125,25 @@ export class Exports {
       '# Décisions',
       ...Object.entries(ITEM).flatMap(([kind, title]) => {
         const mine = items.filter((i) => i.kind === kind);
-        return mine.length ? [`## ${title}`, list(mine.map((i) => `${inline(maskKeys(i.text as string))} *(${ITEM_STATUS[i.status as string]}${i.decided_at ? ` le ${at(i.decided_at)}` : ''})*`))] : [];
+        return mine.length ? [`## ${title}`, list(mine.map((i) => `${inline(i.text as string)} *(${ITEM_STATUS[i.status as string]}${i.decided_at ? ` le ${at(i.decided_at)}` : ''})*`))] : [];
       }),
-      ...recaps.flatMap((r) => [`## Récapitulatif confirmé le ${at(r.decided_at)}`, maskKeys(r.content as string).trim()]),
+      ...recaps.flatMap((r) => [`## Récapitulatif confirmé le ${at(r.decided_at)}`, (r.content as string).trim()]),
     ));
   }
 
   private tasks(p: Project, files: Map<string, string>) {
     const tasks = this.all('SELECT t.*, e.title AS epic, m.title AS milestone FROM tasks t LEFT JOIN epics e ON e.id = t.epic_id LEFT JOIN milestones m ON m.id = t.milestone_id WHERE t.project_id = ? ORDER BY t.number', p.id);
     if (!tasks.length) return;
-    const name = (t: Row) => `taches/T-${t.number}${slug(t.title as string) && `-${slug(t.title as string)}`}.md`;
+    const name = (t: Row) => `taches/T-${t.number}${slug(redactLog(t.title as string)) && `-${slug(redactLog(t.title as string))}`}.md`;
     const needs = (t: Row) => this.all('SELECT t.number, t.title FROM task_dependencies d JOIN tasks t ON t.id = d.depends_on_id WHERE d.task_id = ? ORDER BY t.number', t.id as string);
     const milestones = this.all('SELECT * FROM milestones WHERE project_id = ? ORDER BY position', p.id);
     const epics = this.all('SELECT * FROM epics WHERE project_id = ? ORDER BY position', p.id);
-    const line = (t: Row) => `[T-${t.number} ${inline(maskKeys(t.title as string))}](${name(t)}) : ${TASK[t.status as string]}, ${t.priority}`;
+    const line = (t: Row) => `[T-${t.number} ${inline(t.title as string)}](${name(t)}) : ${TASK[t.status as string]}, ${t.priority}`;
     const loose = tasks.filter((t) => !t.epic_id);
     files.set('taches.md', page(
       '# Tâches',
-      milestones.length > 0 && `## Jalons\n\n${list(milestones.map((m) => `**${inline(m.title as string)}**${m.target_date ? ` (${m.target_date})` : ''}${m.description ? ` : ${inline(maskKeys(m.description as string))}` : ''}`))}`,
-      ...epics.flatMap((e) => [`## ${inline(e.title as string)}`, maskKeys(e.objective as string).trim(), list(tasks.filter((t) => t.epic_id === e.id).map(line))]),
+      milestones.length > 0 && `## Jalons\n\n${list(milestones.map((m) => `**${inline(m.title as string)}**${m.target_date ? ` (${m.target_date})` : ''}${m.description ? ` : ${inline(m.description as string)}` : ''}`))}`,
+      ...epics.flatMap((e) => [`## ${inline(e.title as string)}`, (e.objective as string).trim(), list(tasks.filter((t) => t.epic_id === e.id).map(line))]),
       loose.length > 0 && `## ${epics.length ? 'Sans épic' : 'Liste'}\n\n${list(loose.map(line))}`,
     ));
     for (const t of tasks) files.set(name(t), this.task(t, needs(t)));
@@ -156,14 +157,14 @@ export class Exports {
     const moves = this.all('SELECT * FROM task_transitions WHERE task_id = ? ORDER BY id', id);
     const short = (hash: unknown) => (hash ? `\`${String(hash).slice(0, 12)}\`` : null);
     return page(
-      `# T-${t.number} ${inline(maskKeys(t.title as string))}`,
+      `# T-${t.number} ${inline(t.title as string)}`,
       list([
-        `État : ${TASK[t.status as string]}`, `Priorité : ${t.priority}`, ...(t.agent ? [`Confiée à : ${AGENT_LABELS[t.agent as 'claude']}${t.agent_reason ? ` (${inline(maskKeys(t.agent_reason as string))})` : ''}`] : []),
+        `État : ${TASK[t.status as string]}`, `Priorité : ${t.priority}`, ...(t.agent ? [`Confiée à : ${AGENT_LABELS[t.agent as 'claude']}${t.agent_reason ? ` (${inline(t.agent_reason as string)})` : ''}`] : []),
         ...(t.epic ? [`Épic : ${inline(t.epic as string)}`] : []), ...(t.milestone ? [`Jalon : ${inline(t.milestone as string)}`] : []), ...(needs.length ? [`Dépend de : ${needs.map((n) => `T-${n.number}`).join(', ')}`] : []),
-        t.approved_at ? `Approuvée le ${at(t.approved_at)}` : 'Pas approuvée', ...(t.blocked_reason ? [`Bloquée : ${inline(redactLog(t.blocked_reason as string))}`] : []),
+        t.approved_at ? `Approuvée le ${at(t.approved_at)}` : 'Pas approuvée', ...(t.blocked_reason ? [`Bloquée : ${inline(t.blocked_reason as string)}`] : []),
       ]),
-      t.description && maskKeys(t.description as string).trim(),
-      `## Critères d’acceptation\n\n${list(json<string[]>(t.acceptance_criteria).map((c) => inline(maskKeys(c))))}`,
+      t.description && (t.description as string).trim(),
+      `## Critères d’acceptation\n\n${list(json<string[]>(t.acceptance_criteria).map((c) => inline(c)))}`,
       attempts.length > 0 && '## Tentatives',
       ...attempts.flatMap((e) => {
         const [files, refusals, notices] = [json<{ change: string; path: string }[]>(e.files), json<string[]>(e.refusals), json<string[]>(e.notices)];
@@ -171,23 +172,23 @@ export class Exports {
           `### Tentative ${e.attempt}, ${ATTEMPT[e.status as string]}${e.conflict ? ' (conflit à régler)' : ''}`,
           list([
             `${AGENT_LABELS[e.agent as 'claude']}${e.model_used ?? e.model_requested ? `, modèle ${e.model_used ?? e.model_requested}` : ''}`, `Du ${at(e.started_at ?? e.created_at)}${e.ended_at ? ` au ${at(e.ended_at)}` : ''}`,
-            ...(e.head_after ? [`Commit ${short(e.head_after)}`] : []), ...(e.error ? [`Problème : ${inline(redactLog(e.error as string))}`] : []), ...(e.instructions ? [`Tes consignes : ${inline(redactLog(e.instructions as string))}`] : []),
+            ...(e.head_after ? [`Commit ${short(e.head_after)}`] : []), ...(e.error ? [`Problème : ${inline(e.error as string)}`] : []), ...(e.instructions ? [`Tes consignes : ${inline(e.instructions as string)}`] : []),
           ]),
-          e.summary && `Compte rendu de l’agent, non vérifié :\n\n${quote(redactLog(e.summary as string))}`,
+          e.summary && `Compte rendu de l’agent, non vérifié :\n\n${quote(e.summary as string)}`,
           files.length > 0 && `Fichiers changés :\n\n${list(files.map((f) => `${f.change} \`${f.path}\``))}`,
-          refusals.length > 0 && `Refusé :\n\n${list(refusals.map((r) => inline(redactLog(r))))}`,
-          notices.length > 0 && `À vérifier :\n\n${list(notices.map((r) => inline(redactLog(r))))}`,
+          refusals.length > 0 && `Refusé :\n\n${list(refusals.map((r) => inline(r)))}`,
+          notices.length > 0 && `À vérifier :\n\n${list(notices.map((r) => inline(r)))}`,
         ];
       }),
-      commands.length > 0 && `## Commandes demandées\n\n${list(commands.map((c) => `\`${inline(redactLog(c.command as string))}\` : ${ANSWER[c.status as string]}${c.remembered ? ', pour tout le projet' : ''}${c.note ? ` (${inline(redactLog(c.note as string))})` : ''}, le ${at(c.created_at)}`))}`,
+      commands.length > 0 && `## Commandes demandées\n\n${list(commands.map((c) => `\`${inline(c.command as string)}\` : ${ANSWER[c.status as string]}${c.remembered ? ', pour tout le projet' : ''}${c.note ? ` (${inline(c.note as string)})` : ''}, le ${at(c.created_at)}`))}`,
       checks.length > 0 && '## Vérifications',
-      ...checks.flatMap((c) => [`### ${inline(c.name as string)}, ${CHECK[c.status as string]}`, list([`\`${inline(redactLog(c.command as string))}\``, `Commit ${short(c.commit_hash)}, le ${at(c.created_at)}`, ...(c.error ? [inline(redactLog(c.error as string))] : [])]), c.output && code(redactLog(c.output as string).slice(-5000))]),
+      ...checks.flatMap((c) => [`### ${inline(c.name as string)}, ${CHECK[c.status as string]}`, list([`\`${inline(c.command as string)}\``, `Commit ${short(c.commit_hash)}, le ${at(c.created_at)}`, ...(c.error ? [inline(c.error as string)] : [])]), c.output && code(redactLog(c.output as string).slice(-5000))]),
       ...this.reviews.list(id).toSorted((a, b) => a.number - b.number).flatMap((r) => [
         `## Revue ${r.number} : ${REVIEW[r.result]}`,
-        list([`Le ${at(r.createdAt)}, sur la tentative ${r.attempt}${r.commit ? `, commit ${short(r.commit)}` : ''}`, ...r.criteria.map((c) => `${inline(maskKeys(c.text))} : ${VERDICT[c.verdict]}${c.note ? ` (${inline(maskKeys(c.note))})` : ''}`), ...(r.exceptions.length ? [`Accepté malgré : ${r.exceptions.map(inline).join(' ')} Raison : ${inline(maskKeys(r.overrideReason ?? ''))}`] : [])]),
-        r.feedback && quote(maskKeys(r.feedback)),
+        list([`Le ${at(r.createdAt)}, sur la tentative ${r.attempt}${r.commit ? `, commit ${short(r.commit)}` : ''}`, ...r.criteria.map((c) => `${inline(c.text)} : ${VERDICT[c.verdict]}${c.note ? ` (${inline(c.note)})` : ''}`), ...(r.exceptions.length ? [`Accepté malgré : ${r.exceptions.map(inline).join(' ')} Raison : ${inline(r.overrideReason ?? '')}`] : [])]),
+        r.feedback && quote(r.feedback),
       ]),
-      moves.length > 0 && `## Parcours\n\n${list(moves.map((m) => `${at(m.at)}, ${WHO[m.actor as string] ?? m.actor} : ${TASK[m.from_status as string]} → ${TASK[m.to_status as string]}${m.reason ? ` (${inline(redactLog(m.reason as string))})` : ''}${m.evidence ? ` Preuve : ${inline(redactLog(m.evidence as string))}` : ''}`))}`,
+      moves.length > 0 && `## Parcours\n\n${list(moves.map((m) => `${at(m.at)}, ${WHO[m.actor as string] ?? m.actor} : ${TASK[m.from_status as string]} → ${TASK[m.to_status as string]}${m.reason ? ` (${inline(m.reason as string)})` : ''}${m.evidence ? ` Preuve : ${inline(m.evidence as string)}` : ''}`))}`,
     );
   }
 
@@ -197,9 +198,9 @@ export class Exports {
     const parts: string[] = ['# Conversations'];
     let last: unknown = null;
     for (const m of messages) {
-      if (m.conversation_id !== last) parts.push(`## ${inline(maskKeys(m.title as string))}`);
+      if (m.conversation_id !== last) parts.push(`## ${inline(m.title as string)}`);
       last = m.conversation_id;
-      parts.push(`**${WHO[m.role as string]}**, ${at(m.created_at)}`, quote(maskKeys(m.content as string)));
+      parts.push(`**${WHO[m.role as string]}**, ${at(m.created_at)}`, quote(m.content as string));
     }
     files.set('conversations.md', page(...parts));
   }
@@ -209,7 +210,7 @@ export class Exports {
     if (!events.length) return;
     files.set('historique.md', page('# Historique', list(events.map((e) => {
       const reason = e.after ? json<{ reason?: unknown }>(e.after).reason : null;
-      return `${at(e.at)}, ${WHO[e.actor as string] ?? e.actor} : ${ACTIONS[e.action as AuditAction] ?? e.action}, ${inline(maskKeys(e.object_label as string))}${typeof reason === 'string' && reason ? ` (${inline(redactLog(reason))})` : ''}`;
+      return `${at(e.at)}, ${WHO[e.actor as string] ?? e.actor} : ${ACTIONS[e.action as AuditAction] ?? e.action}, ${inline(e.object_label as string)}${typeof reason === 'string' && reason ? ` (${inline(reason)})` : ''}`;
     }))));
   }
 }
