@@ -29,6 +29,7 @@ it('names what Claude Code should not have started with', () => {
   const start = (e: object) => claudeAdapter({ command: 'claude', args: [] }, []).parser()({ type: 'system', subtype: 'init', model: 'm', tools: ['Bash'], mcp_servers: [], ...e });
   expect(start({})).toEqual([{ type: 'model', model: 'm' }]);
   expect(start({ tools: ['Bash', 'WebFetch'], mcp_servers: [{ name: 'docs' }] })).toMatchObject([{ type: 'unsafe', reason: expect.stringContaining('(WebFetch, docs)') }]);
+  expect(start({ tools: ['Bash', 'Yield'] })).toEqual([{ type: 'model', model: 'm' }, { type: 'event', event: 'notice', text: expect.stringContaining('Yield') }]);
   expect(start({ mcp_servers: undefined })).toMatchObject([{ type: 'unsafe' }]);
 });
 

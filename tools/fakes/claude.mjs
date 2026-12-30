@@ -44,6 +44,8 @@ if (!flags.includes('--json-schema')) {
   await act(prompt, {
     unsafe: () => new Promise((r) => setTimeout(r, 30_000)),
     message: (text) => emit({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
+    /** As Claude Code 2.1.358 did: the list of tools comes again in the middle of a session, with one more. */
+    grow: (tool) => init([...tools, tool]),
     command: async (command) => {
       use('Bash', { command });
       const checked = hook(command);

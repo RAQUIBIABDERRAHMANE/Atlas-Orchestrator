@@ -42,6 +42,11 @@ export async function act(prompt, say) {
     }
     return say.done(`Réuni : ${files.join(', ')}. J’ai gardé les deux versions.`);
   }
+  if (ask.includes('GRANDIT')) say.grow('Yield');
+  if (ask.includes('INTRUS')) {
+    say.grow('WebFetch');
+    await sleep(30_000);
+  }
   if (ask.includes('CRASH')) {
     writeFileSync('partiel.txt', 'début\n');
     process.stderr.write('boom token=abcdef123456\n');

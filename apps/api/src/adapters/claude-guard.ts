@@ -13,6 +13,9 @@ const WRAPPERS = new Set(['env', 'command', 'builtin', 'exec', 'time', 'nohup', 
 const SHELLS = new Set(['sh', 'bash', 'zsh', 'dash', 'cmd', 'powershell', 'pwsh', 'eval', 'iex', 'invoke-expression']);
 const PACKAGES = new Set(['npm', 'pnpm', 'yarn', 'bun', 'cargo', 'docker', 'podman', 'poetry', 'uv', 'gem', 'dotnet']);
 
+/** The only tools a coding session may use. A call to any other one is refused, whatever the session was started with. */
+export const TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep'];
+
 const NEVER = 'Atlas ne l’autorise jamais, même avec un accord. Dis dans ton compte rendu ce que le propriétaire doit faire lui-même.';
 
 const words = (segment: string) => (segment.match(/"(?:\\.|[^"\\])*"|'[^']*'|[^\s"']+(?:"[^"]*"|'[^']*'|[^\s"']+)*/g) ?? []).map((w) => w.replace(/^(["'])([\s\S]*)\1$/, '$2'));
@@ -121,6 +124,7 @@ export function problemWith(command: string, limits: Limits, depth = 0): string 
 
 export function verdict(call: { tool_name?: unknown; tool_input?: unknown }, limits: Limits): string | null {
   const input = (call.tool_input ?? {}) as Record<string, unknown>;
+  if (!TOOLS.includes(String(call.tool_name))) return `L’outil « ${String(call.tool_name)} » n’est pas permis ici.`;
   if (call.tool_name === 'Bash') {
     if (input.run_in_background === true) return 'Pas de programme laissé en arrière-plan : lance-le, attends-le, puis termine.';
     return problemWith(String(input.command ?? ''), limits);

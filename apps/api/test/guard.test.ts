@@ -21,6 +21,8 @@ describe('the command check for Claude Code', () => {
 
   it('refuses background commands and files outside the copy', () => {
     expect(verdict({ tool_name: 'Bash', tool_input: { command: 'npm start', run_in_background: true } }, limits)).toContain('arrière-plan');
+    for (const tool_name of ['Yield', 'WebFetch', 'Task', 'mcp__docs__read', undefined]) expect(verdict({ tool_name, tool_input: {} }, limits)).toContain('n’est pas permis');
+    expect(verdict({ tool_name: 'Glob', tool_input: { pattern: '**/*' } }, limits)).toBeNull();
     expect(verdict({ tool_name: 'Read', tool_input: { file_path: 'D:\\work\\T-2\\a.ts' } }, limits)).toContain('hors de la copie');
     expect(verdict({ tool_name: 'Write', tool_input: { file_path: 'D:\\work\\T-1\\.git' } }, limits)).toContain('.git');
     expect(verdict({ tool_name: 'Edit', tool_input: { file_path: 'D:\\work\\T-1\\src\\a.ts' } }, limits)).toBeNull();

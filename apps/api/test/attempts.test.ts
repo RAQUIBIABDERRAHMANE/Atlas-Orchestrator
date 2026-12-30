@@ -43,6 +43,7 @@ describe('one attempt', () => {
     ['ECHEC', 'Failed', 'Blocked', 'Erreur du fournisseur'],
     ['CONNEXION', 'Failed', 'Blocked', 'n’est pas connecté'],
     ['OUTIL', 'Failed', 'Blocked', 'outils qu’Atlas n’a pas autorisés'],
+    ['INTRUS', 'Failed', 'Blocked', 'outils qu’Atlas n’a pas autorisés (WebFetch)'],
   ])('%s ends as %s and leaves the task %s', async (word, status, taskStatus, error) => {
     const app = await startApp();
     const p = await setup(app);
@@ -53,6 +54,14 @@ describe('one attempt', () => {
     expect((await p.task(t)).status).toBe(taskStatus);
     // What was already written is kept, in a commit.
     if (word === 'CRASH' || word === 'SANSFIN') expect(e.files).toEqual([{ change: 'A', path: 'partiel.txt' }]);
+  });
+
+  it('goes on when Claude Code adds its waiting tool in the middle of the work', async () => {
+    const app = await startApp();
+    const p = await setup(app);
+    const t = await p.add('Tâche GRANDIT');
+    expect(await p.run(t)).toMatchObject({ status: 'Completed', error: null, files: [{ change: 'A', path: 'fait-1.txt' }] });
+    expect((await p.task(t)).status).toBe('In Review');
   });
 
   it('shows refusals, masks keys, cuts long output and says when nothing changed', async () => {

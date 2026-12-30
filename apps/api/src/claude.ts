@@ -5,6 +5,7 @@ import path from 'node:path';
 import { z } from 'zod';
 import type { RunStatus } from '@atlas/shared';
 import { asCommand, childEnv, type Command, killTree } from './processes.js';
+import { ADDED } from './adapters/claude.js';
 import { CREDITS_HINT, needsCredits } from './adapters/types.js';
 import { redact } from './redact.js';
 
@@ -42,7 +43,7 @@ export class Claude {
     const args = [
       ...this.cli.args,
       '-p', '--output-format', 'stream-json', '--verbose',
-      '--safe-mode', '--strict-mcp-config', '--tools', '',
+      '--safe-mode', '--strict-mcp-config', '--tools', '', '--disallowedTools', ADDED,
       '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--no-session-persistence',
       '--model', request.model, '--effort', request.effort,
       '--system-prompt', request.system, '--json-schema', JSON.stringify(schema),
@@ -84,7 +85,7 @@ export class Claude {
         }
         if (event.type === 'system' && event.subtype === 'init') {
           model = typeof event.model === 'string' ? event.model : null;
-          const tools = Array.isArray(event.tools) ? event.tools.filter((t) => t !== 'StructuredOutput') : ['?'];
+          const tools = Array.isArray(event.tools) ? event.tools.filter((t) => t !== 'StructuredOutput' && t !== ADDED) : ['?'];
           const servers = Array.isArray(event.mcp_servers) ? event.mcp_servers : ['?'];
           if (tools.length || servers.length) stop('Failed', 'Claude Code a démarré avec des outils alors qu’Atlas n’en autorise aucun ici. Session arrêtée par sécurité.');
         } else if (event.type === 'result') result = event;

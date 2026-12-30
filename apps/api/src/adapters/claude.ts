@@ -2,9 +2,14 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { CLAUDE_MODELS, type Diagnostic } from '@atlas/shared';
 import { capture, childEnv, type Command } from '../processes.js';
+import { TOOLS } from './claude-guard.js';
 import { type Adapter, atLeast, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, versionOf } from './types.js';
 
-const TOOLS = ['Bash', 'Read', 'Edit', 'Write', 'Glob', 'Grep'];
+/**
+ * Claude Code 2.1.358 can add this one by itself, also in the middle of a session, whatever `--tools` says. It only
+ * waits. Atlas asks for it to be left out; if it comes back, the guard refuses its calls and the session goes on.
+ */
+export const ADDED = 'Yield';
 /** The first one tried with Atlas answering its questions. */
 const MINIMUM = '2.1.358';
 
@@ -82,7 +87,7 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
           ...cli.args,
           '-p', '--output-format', 'stream-json', '--verbose',
           // Ignores the settings, hooks, plugins and MCP servers of the owner and of the repository.
-          '--restricted', '--strict-mcp-config', '--tools', TOOLS.join(','),
+          '--restricted', '--strict-mcp-config', '--tools', TOOLS.join(','), '--disallowedTools', ADDED,
           // Questions and answers go through its own input and output: no address an agent could reach.
           '--input-format', 'stream-json', '--permission-prompts', 'host', '--permission-prompt-tool', 'stdio',
           '--permission-mode', 'acceptEdits', '--no-session-persistence',
@@ -105,11 +110,15 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
       let quotaUntil: string | null = null;
       return (e) => {
         if (e.type === 'system' && e.subtype === 'init') {
-          const extra = (Array.isArray(e.tools) ? e.tools : ['?']).filter((t) => !TOOLS.includes(String(t)));
+          const extra = (Array.isArray(e.tools) ? e.tools : ['?']).filter((t) => t !== ADDED && !TOOLS.includes(String(t)));
           const servers = Array.isArray(e.mcp_servers) ? e.mcp_servers.map((s) => str(obj(s).name) || '?') : ['?'];
           const found = [...extra.map(String), ...servers].slice(0, 5).join(', ').slice(0, 200);
-          if (found) return [{ type: 'unsafe', reason: `Claude Code a démarré avec des outils qu’Atlas n’a pas autorisés (${found}). Session arrêtée par sécurité.` }];
-          return str(e.model) ? [{ type: 'model', model: str(e.model) }] : [];
+          if (found) return [{ type: 'unsafe', reason: `Claude Code a reçu des outils qu’Atlas n’a pas autorisés (${found}). Session arrêtée par sécurité.` }];
+          const added = (e.tools as unknown[]).includes(ADDED);
+          return [
+            ...(str(e.model) ? [{ type: 'model' as const, model: str(e.model) }] : []),
+            ...(added ? [{ type: 'event' as const, event: 'notice' as const, text: `Claude Code a ajouté de lui-même son outil d’attente (${ADDED}). Atlas lui en refuse l’usage, et le travail continue.` }] : []),
+          ];
         }
         if (e.type === 'system' && e.subtype === 'permission_denied') {
           const call = str(e.tool_use_id);
