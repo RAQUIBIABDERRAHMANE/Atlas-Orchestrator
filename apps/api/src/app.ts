@@ -104,6 +104,8 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
   });
   app.useGlobalFilters(new ErrorFilter());
   app.enableShutdownHooks();
+  // The website keeps its connections to use them again. One that closes just as it is used gives an error: only the website closes them.
+  app.getHttpServer().keepAliveTimeout = 0;
   return app;
 }
 

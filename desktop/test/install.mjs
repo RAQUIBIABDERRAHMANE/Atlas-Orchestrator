@@ -5,6 +5,10 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
+const powershell = (command) => spawnSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).stdout.trim();
+/** Where a shortcut leads. */
+const leads = (link) => powershell(`(New-Object -ComObject WScript.Shell).CreateShortcut('${link}').TargetPath`);
+
 const NAME = 'Atlas Essai';
 const ID = 'atlas.orchestrator.essai';
 const { LOCALAPPDATA, APPDATA } = process.env;
@@ -15,6 +19,7 @@ const folder = place ?? path.join(LOCALAPPDATA, 'Programs', NAME);
 const data = path.join(LOCALAPPDATA, NAME);
 const settings = path.join(APPDATA, NAME);
 const menu = path.join(APPDATA, 'Microsoft/Windows/Start Menu/Programs', `${NAME}.lnk`);
+const desk = path.join(powershell("[Environment]::GetFolderPath('Desktop')"), `${NAME}.lnk`);
 const base = 'http://127.0.0.1:4680/api';
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';
 
@@ -29,7 +34,6 @@ const until = async (test, ms = 60_000) => {
 };
 const up = () => fetch(`${base}/health`, { signal: AbortSignal.timeout(2000) }).then((r) => r.ok, () => false);
 const call = async (method, url, body) => (await fetch(base + url, { method, headers: { 'content-type': 'application/json' }, body: body && JSON.stringify(body) })).json();
-const powershell = (command) => spawnSync('powershell', ['-NoProfile', '-Command', command], { encoding: 'utf8' }).stdout.trim();
 /** Names, sizes and dates: enough to see that nothing was written. */
 const state = (dir) => (existsSync(dir) ? readdirSync(dir).map((f) => [f, statSync(path.join(dir, f)).mtimeMs]).join() : 'none');
 const startup = () => spawnSync('reg', ['query', RUN], { encoding: 'utf8' }).stdout;
@@ -72,7 +76,8 @@ try {
     check('it still opens with Windows, at its own address', startup().includes(`"${path.join(folder, `${NAME}.exe`)}" --hidden`));
   }
   check('Windows lists it once among its applications', listed().length === 1 && listed()[0] === `"${path.join(folder, `Uninstall ${NAME}.exe`)}"`);
-  check('the Start menu has it', existsSync(menu));
+  check('the Start menu has it', existsSync(menu) && leads(menu) === path.join(folder, `${NAME}.exe`));
+  check('and the desktop', existsSync(desk) && leads(desk) === path.join(folder, `${NAME}.exe`));
 
   check('it opens from the Start menu', await open());
   if (before) {
@@ -87,11 +92,13 @@ try {
   if (!before) await call('POST', '/projects', { name: 'Gardé' });
   execFileSync('reg', ['add', RUN, '/v', ID, '/d', 'essai', '/f'], { stdio: 'ignore' });
 
+  rmSync(desk, { force: true }); // the owner does not want it there
   // With its window this time, as the owner runs it, and without saying where.
   const first = programs();
   check('a new version installs over the one that runs', install(setup, false, null) === 0);
   check('it opens by itself at the end', (await until(up)) && !programs().some((p) => first.includes(p)));
   check('the data are still there', await kept());
+  check('a shortcut taken off the desktop does not come back', !existsSync(desk) && existsSync(menu));
   check('it still opens with Windows if that was chosen', startup().includes(`"${path.join(folder, `${NAME}.exe`)}" --hidden`));
 
   spawnSync(path.join(folder, `Uninstall ${NAME}.exe`), ['/S']);

@@ -31,6 +31,7 @@ VIAddVersionKey /LANG=${LANG_FRENCH} LegalCopyright "MIT"
 !define WEBVIEW "Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}"
 Var Before ; where the application before this one is, made with Electron
 Var Known  ; this application was already there
+Var Desk   ; the desktop has, or will have, its shortcut
 
 !macro Stop TEXT
   MessageBox MB_OK|MB_ICONEXCLAMATION "${TEXT}" /SD IDOK
@@ -65,6 +66,13 @@ Function .onInit
     StrCpy $INSTDIR "$LOCALAPPDATA\Programs\${NAME}"
   ${EndIf}
 
+  ; A shortcut that the owner took off the desktop does not come back.
+  StrCpy $Desk ""
+  ${If} $Known$Before == ""
+  ${OrIf} ${FileExists} "$DESKTOP\${NAME}.lnk"
+    StrCpy $Desk "yes"
+  ${EndIf}
+
   ; Windows 11 and an up-to-date Windows 10 have it.
   ReadRegStr $0 HKLM "SOFTWARE\${WEBVIEW}" "pv"
   ${If} $0 == ""
@@ -88,7 +96,7 @@ Section
     DetailPrint "Remplacement de la version précédente…"
     InitPluginsDir
     CopyFiles /SILENT "$Before\Uninstall ${NAME}.exe" "$PLUGINSDIR\before.exe"
-    ExecWait '"$PLUGINSDIR\before.exe" /S /currentuser --updated _?=$Before' $0
+    ExecWait '"$PLUGINSDIR\before.exe" /S /currentuser --updated --keep-shortcuts _?=$Before' $0
     ${If} ${FileExists} "$Before\resources\app.asar"
       !insertmacro Stop "La version précédente d’Atlas n’a pas pu être retirée. Tes données sont intactes. Redémarre le PC, puis recommence."
     ${EndIf}
@@ -109,9 +117,7 @@ Section
   WriteUninstaller "$INSTDIR\Uninstall ${NAME}.exe"
 
   CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
-  ; A shortcut that the owner took off the desktop does not come back.
-  ${If} $Known$Before == ""
-  ${OrIf} ${FileExists} "$DESKTOP\${NAME}.lnk"
+  ${If} $Desk != ""
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
   ${EndIf}
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${ID}"

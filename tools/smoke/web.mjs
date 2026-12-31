@@ -294,8 +294,13 @@ run: try {
     await page.waitForFunction(() => !document.querySelector('[role=dialog], [role=alertdialog]'));
     await status(n).scrollIntoViewIfNeeded();
     await page.waitForTimeout(300);
-    await status(n).click();
-    await page.getByRole('option', { name, exact: true }).click();
+    const option = page.getByRole('option', { name, exact: true });
+    // On a busy PC the focus can still come back late: the owner would click again.
+    for (let turn = 0; turn < 3; turn++) {
+      await status(n).click();
+      if (await option.waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+    }
+    await option.click();
   };
   await setStatus(1, 'Bloquée');
   await page.getByRole('button', { name: 'Bloquer la tâche' }).click();

@@ -1,7 +1,29 @@
 import { mkdirSync } from 'node:fs';
+import { Agent, get } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { startApp, tempDir } from './helpers.js';
+
+describe('connections', () => {
+  it('stay open for the website, and do not hold Atlas back when it closes', async () => {
+    const { app, close } = await startApp();
+    const agent = new Agent({ keepAlive: true });
+    const { port } = app.getHttpServer().address() as AddressInfo;
+    const again = () =>
+      new Promise<boolean>((resolve, reject) => {
+        const r = get({ port, host: '127.0.0.1', path: '/api/health', headers: { host: '127.0.0.1:4600' }, agent }, (answer) => answer.resume().on('end', () => resolve(r.reusedSocket)));
+        r.on('error', reject);
+      });
+    expect(await again()).toBe(false);
+    await new Promise((r) => setTimeout(r, 7000)); // Node closes an idle connection after 6 seconds
+    expect(await again()).toBe(true);
+    const from = Date.now();
+    await close();
+    expect(Date.now() - from).toBeLessThan(5000);
+    agent.destroy();
+  });
+});
 
 describe('projects', () => {
   it('creates, edits, archives and reopens a project, and records each step', async () => {

@@ -92,8 +92,13 @@ export async function pilotChecks({ page, base, repo: other, check, shot }) {
   await shot('pilot-plan');
   const waiting = await island('item');
   check('pilot: the island shows a question first, with its answers', await visible(button(waiting, 'Répondre autrement…')));
-  await waiting.waitForTimeout(1000);
-  await button(waiting, 'Plus tard').click();
+  // The questions of the other projects come before it too.
+  const proposed = waiting.getByRole('region', { name: /Plan/ });
+  for (let turn = 0; turn < 10 && !(await proposed.count()); turn++) {
+    await waiting.waitForTimeout(1200);
+    await button(waiting, 'Plus tard').last().click();
+    await waiting.waitForTimeout(500);
+  }
   check('pilot: the island shows the plan to approve', await visible(waiting.getByRole('region', { name: /Plan/ }).getByRole('button', { name: 'Ouvrir' })));
   await waiting.close();
   await button(plan, 'Approuver et démarrer').click();
