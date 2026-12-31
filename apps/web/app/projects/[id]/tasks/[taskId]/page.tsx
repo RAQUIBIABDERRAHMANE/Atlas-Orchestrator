@@ -4,6 +4,7 @@ import { RiDeleteBinLine, RiEditLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useRef, useState } from 'react';
+import { TaskFiles } from '@/components/atlas/files';
 import { StatusSelect, useMove } from '@/components/atlas/plan/move';
 import { TaskModal } from '@/components/atlas/plan/task-form';
 import { TaskContent, TaskFacts } from '@/components/atlas/plan/task-parts';
@@ -80,6 +81,7 @@ export default function TaskPage() {
               </p>
             </Panel>
           )}
+          <TaskFiles projectId={project.id} taskId={task.id} readOnly={readOnly} />
           {!!reviews.data?.length && (
             <Panel title="Revues" className="mb-6">
               <ReviewHistory reviews={reviews.data} />

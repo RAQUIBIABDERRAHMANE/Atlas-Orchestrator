@@ -95,7 +95,7 @@ export class Database implements OnApplicationShutdown {
     this.transaction(() => {
       const applied = new Map(this.sql.prepare('SELECT name, checksum FROM schema_migrations').all().map((r) => [r.name as string, r.checksum as string]));
       for (const name of applied.keys()) {
-        if (!files.includes(name)) throw new Error(`This database was created by a newer Atlas: migration ${name} is unknown here.`);
+        if (!files.includes(name)) throw new Error(`These data come from a newer or different version of Atlas (step ${name} is unknown here). Nothing was changed. Start the version that made them, or give this one its own data with ATLAS_DB_PATH.`);
       }
       for (const name of files) {
         // Line endings must not change the checksum: Git may convert them.

@@ -19,11 +19,19 @@ export type Signal =
   /** The session is not the one Atlas asked for: stop it at once. */
   | { type: 'unsafe'; reason: string };
 
+/** Part of a message to Claude: some words, an image or a PDF. */
+export type Block = { type: 'text'; text: string } | { type: 'image' | 'document'; source: { type: 'base64'; media_type: string; data: string } };
+/** A whole message, as Claude Code reads it on its standard input. */
+export const userMessage = (prompt: string, files: Block[] = []) =>
+  JSON.stringify({ type: 'user', message: { role: 'user', content: files.length ? [...files, { type: 'text', text: prompt }] : prompt }, parent_tool_use_id: null, session_id: '' });
+
 export interface LaunchSpec {
   executionId: string;
   workspace: string;
   model: string | null;
   effort: string | null;
+  /** Images of the task, as paths in the working copy, for a CLI that takes them on its command line. */
+  images?: string[];
 }
 export interface Launch extends Command {
   env: NodeJS.ProcessEnv;
@@ -57,7 +65,7 @@ export interface Adapter {
   check(): Promise<CheckResult>;
   launch(spec: LaunchSpec): Launch;
   /** Set when the CLI can ask before a command: its input then stays open for the answers. */
-  dialogue?: { opening(prompt: string): string; answer(id: string, answer: Answer, input: Record<string, unknown>): string };
+  dialogue?: { opening(prompt: string, files: Block[]): string; answer(id: string, answer: Answer, input: Record<string, unknown>): string };
   /** One parser per session: it may remember earlier lines. */
   parser(): (event: Record<string, unknown>) => Signal[];
 }

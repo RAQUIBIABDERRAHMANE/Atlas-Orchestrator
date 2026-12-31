@@ -2,6 +2,7 @@ import { mkdirSync, renameSync, rmSync, existsSync, writeFileSync } from 'node:f
 import path from 'node:path';
 import { ConflictException, Controller, Inject, Injectable, Logger, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { ACTIONS, AGENT_LABELS, type AuditAction, DOCUMENT_LABELS, type DocumentType, type Project, type ProjectExport } from '@atlas/shared';
+import { FILE_NAMES } from './attachments.js';
 import { Audit } from './audit.js';
 import { DATABASE_FILE } from './backups.js';
 import { Database } from './database.js';
@@ -98,7 +99,7 @@ export class Exports {
       '## Contenu',
       list([...names.map((f) => `[${f}](${f})`), ...(files.has('taches.md') ? ['`taches/` : une page par tâche, avec ses tentatives, ses vérifications et ses revues'] : []), ...([...files.keys()].some((f) => f.startsWith('documents/versions/')) ? ['`documents/versions/` : toutes les versions des documents'] : [])]),
       '## Ce qui n’y est pas',
-      list(['Le code et les branches : ils sont dans le dossier Git du projet.', 'Le journal détaillé des agents, ligne par ligne : il reste dans Atlas et dans ses sauvegardes.', 'Ce qui ressemble à une clé, ou suit « mot de passe : », « token : » et les mots de ce genre, est remplacé par [masqué]. Atlas peut masquer un mot en trop, ou ne pas reconnaître un secret : relis avant de partager.']),
+      list(['Le code et les branches : ils sont dans le dossier Git du projet.', 'Les fichiers joints aux messages et aux tâches : seuls leurs noms sont ici. Ils restent dans Atlas et dans ses sauvegardes.', 'Le journal détaillé des agents, ligne par ligne : il reste dans Atlas et dans ses sauvegardes.', 'Ce qui ressemble à une clé, ou suit « mot de passe : », « token : » et les mots de ce genre, est remplacé par [masqué]. Atlas peut masquer un mot en trop, ou ne pas reconnaître un secret : relis avant de partager.']),
       'Cet export se lit sans Atlas. Il ne sert pas à restaurer : pour cela, utilise une sauvegarde.',
     ));
     // Everything that is written goes through here: these files are made to leave Atlas.
@@ -193,14 +194,14 @@ export class Exports {
   }
 
   private conversations(p: Project, files: Map<string, string>) {
-    const messages = this.all('SELECT m.*, c.title FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.project_id = ? ORDER BY c.rowid, m.id', p.id);
+    const messages = this.all(`SELECT m.*, c.title, ${FILE_NAMES} AS files FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.project_id = ? ORDER BY c.rowid, m.id`, p.id);
     if (!messages.length) return;
     const parts: string[] = ['# Conversations'];
     let last: unknown = null;
     for (const m of messages) {
       if (m.conversation_id !== last) parts.push(`## ${inline(m.title as string)}`);
       last = m.conversation_id;
-      parts.push(`**${WHO[m.role as string]}**, ${at(m.created_at)}`, quote(m.content as string));
+      parts.push(`**${WHO[m.role as string]}**, ${at(m.created_at)}`, quote([m.content, m.files && `Fichiers joints : ${m.files}`].filter(Boolean).join('\n\n')));
     }
     files.set('conversations.md', page(...parts));
   }

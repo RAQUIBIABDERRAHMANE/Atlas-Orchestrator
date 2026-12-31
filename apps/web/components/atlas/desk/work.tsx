@@ -1,8 +1,8 @@
 'use client';
-import { type Attention, type AutopilotState, type ExecutionSummary, ownerMoves, type Plan, type ReviewState, type Task, type Workspace } from '@atlas/shared';
-import { RiFileCopyLine, RiPlayLine, RiStopCircleLine } from '@remixicon/react';
+import { type Attention, type ExecutionSummary, ownerMoves, type Plan, type ReviewState, type Task } from '@atlas/shared';
+import { RiPlayLine, RiStopCircleLine } from '@remixicon/react';
 import Link from 'next/link';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Arrive } from '@/components/atlas/arrive';
 import { TaskModal } from '@/components/atlas/plan/task-form';
 import { TaskContent } from '@/components/atlas/plan/task-parts';
@@ -212,48 +212,3 @@ export function LaunchCard({ tasks, pilot, projectId, refresh }: { tasks: Task[]
   );
 }
 
-/** Accepted work that is not in the owner's branch yet. Atlas never merges: it gives the command. */
-export function MergeCard({ projectId, done, autopilot, plan }: { projectId: string; done: string; autopilot: AutopilotState; plan: Plan }) {
-  const { data, reload } = useApi<Workspace[]>(`/workspaces?projectId=${projectId}`);
-  // Git tells nobody when the owner merges: look again when they come back to this window.
-  useEffect(() => {
-    void reload();
-    const look = () => void reload();
-    addEventListener('focus', look);
-    return () => removeEventListener('focus', look);
-  }, [reload, done]);
-  const accepted = (data ?? []).filter((w) => w.taskStatus === 'Done' && !w.merged && w.commits.length > 0);
-  if (!accepted.length) return null;
-  const together = autopilot.work.filter((w) => !w.problem);
-  const open = together.filter((w) => plan.tasks.find((t) => t.id === w.taskId)?.status !== 'Done');
-  // One command for everything combined, once all of it is accepted: the branch cannot be taken in parts.
-  const combined = accepted.filter((w) => together.some((t) => t.taskId === w.taskId));
-  const left: { key: string; name: string; title: string; branch: string }[] = [
-    ...(autopilot.branch && combined.length && !open.length ? [{ key: 'all', name: '', title: `Tout le travail accepté (${combined.map((w) => `T-${w.taskNumber}`).toReversed().join(', ')})`, branch: autopilot.branch }] : []),
-    ...accepted.filter((w) => !combined.includes(w) && !w.carries.length).toReversed().map((w) => ({ key: w.id, name: `T-${w.taskNumber}`, title: w.taskTitle, branch: w.branch })),
-  ];
-  if (!left.length)
-    return open.length ? (
-      <DeskCard title="Travail accepté, à intégrer" open={false}>
-        <p className="break-words text-body-regular">Le travail réuni contient encore {open.map((w) => `T-${w.taskNumber}`).join(', ')}, que tu n’as pas accepté. Quand tout sera accepté, Atlas te donnera une seule commande.</p>
-      </DeskCard>
-    ) : null;
-  return (
-    <DeskCard title="Travail accepté, à intégrer" detail={plural(left.length, 'branche')}>
-      <p className="mb-2 text-body-regular">Atlas ne fusionne rien. Lance ces commandes toi-même dans ton dossier principal, quand tu veux ce travail dans ta branche.</p>
-      <ul className="divide-y divide-separator-border">
-        {left.map((w) => (
-          <li key={w.key} className={ROW}>
-            <span className="min-w-0 flex-1 basis-60">
-              <span className="block break-words text-body-medium"><span className="text-text-secondary">{w.name}</span> {w.title}</span>
-              <code className="break-all font-mono text-body-2-regular">git merge {w.branch}</code>
-            </span>
-            <Button variant="secondary" size="xs" leadingIcon={RiFileCopyLine} aria-label={`Copier la commande : git merge ${w.branch}`} onClick={() => navigator.clipboard.writeText(`git merge ${w.branch}`).then(() => toast('Commande copiée', { status: 'success' }), () => toast('Copie impossible', { status: 'error', description: 'Sélectionne la commande à la main.' }))}>
-              Copier
-            </Button>
-          </li>
-        ))}
-      </ul>
-    </DeskCard>
-  );
-}

@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Controller, HttpCode, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { type DocumentType, isActive, type Run, type RunStatus, type Source } from '@atlas/shared';
 import type { z } from 'zod';
+import type { Block } from './adapters/types.js';
 import { Claude } from './claude.js';
 import { Database } from './database.js';
 import { Projects } from './projects.js';
@@ -35,6 +36,7 @@ const toRun = (r: Row): Run => ({
 export interface Prepared {
   system: string;
   prompt: string;
+  files?: Block[];
   sources: Source[];
   notices: string[];
 }
@@ -169,10 +171,10 @@ export class Runs implements OnModuleDestroy {
 
   private async execute(run: Run, signal: AbortSignal) {
     const handler = this.handlers.get(run.kind)!;
-    const { system, prompt, sources, notices } = await handler.prepare(run);
+    const { system, prompt, files, sources, notices } = await handler.prepare(run);
     if (signal.aborted) return;
     this.db.sql.prepare('UPDATE runs SET sources = ?, notices = ? WHERE id = ?').run(JSON.stringify(sources), JSON.stringify(notices), run.id);
-    const result = await this.claude.ask({ system, prompt, output: handler.output, model: run.modelRequested, effort: run.effortRequested, timeoutMs: handler.timeoutMs, signal });
+    const result = await this.claude.ask({ system, prompt, files, output: handler.output, model: run.modelRequested, effort: run.effortRequested, timeoutMs: handler.timeoutMs, signal });
     if (!result.ok) {
       this.finish(run.id, result.status, result.error, result.model);
       return;

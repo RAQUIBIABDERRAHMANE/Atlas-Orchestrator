@@ -4,4 +4,4 @@ import { rmSync } from 'node:fs';
 import path from 'node:path';
 
 const web = path.resolve(import.meta.dirname, '../apps/web');
-for (const dir of ['.next/types', '.next/dev/types', '.next-smoke/types', '.next-smoke/dev/types']) rmSync(path.join(web, dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
+for (const dir of ['.next', '.next-smoke', '.next-desktop', '.next-desktop-test'].flatMap((d) => [`${d}/types`, `${d}/dev/types`])) rmSync(path.join(web, dir), { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });

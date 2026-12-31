@@ -102,12 +102,14 @@ export async function runtimeChecks({ page, base, repo, check, see, shot }) {
   check('and resumed', await visible(page.getByRole('button', { name: 'Tout mettre en pause' })));
 
   await page.goto(`${home}/git`);
+  check('the Git page says what waits to be merged', await visible(page.getByRole('heading', { name: 'Travail accepté, à intégrer' })));
   check('a possible conflict is shown', await visible(page.getByText('Conflit possible avec T-2')));
   await shot('git');
   await page.getByRole('button', { name: 'Retirer la copie' }).first().click();
   check('removing a copy says what is lost', await visible(alert.getByText('avec les fichiers que Git ignore')));
+  const copies = await page.locator('main section').count();
   await alert.getByRole('button', { name: 'Retirer' }).click();
-  await page.waitForFunction(() => document.querySelectorAll('main section').length === 2);
+  await page.waitForFunction((n) => document.querySelectorAll('main section').length === n - 1, copies);
   check('a copy can be removed', true);
   await page.goto(`${home}/agents`);
   check('a project shows the work of each agent', await visible(page.getByText('2 tâches de ce projet')));

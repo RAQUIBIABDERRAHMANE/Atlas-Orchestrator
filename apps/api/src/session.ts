@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import type { EventType } from '@atlas/shared';
-import type { Adapter, Answer, Launch, Signal } from './adapters/types.js';
+import type { Adapter, Answer, Block, Launch, Signal } from './adapters/types.js';
 import { prepareStop, stopTree } from './processes.js';
 import { redactLog } from './redact.js';
 
@@ -33,7 +33,7 @@ interface Hooks {
 const MAX_LINE = 30_000_000;
 
 /** Runs one CLI session from start to end. It resolves only once the program is gone, or refused to go. */
-export function runSession(adapter: Adapter, launch: Launch, options: { cwd: string; prompt: string; timeoutMs: number; signal: AbortSignal }, hooks: Hooks): Promise<SessionResult> {
+export function runSession(adapter: Adapter, launch: Launch, options: { cwd: string; prompt: string; files?: Block[]; timeoutMs: number; signal: AbortSignal }, hooks: Hooks): Promise<SessionResult> {
   return new Promise((resolve) => {
     const result: SessionResult = { exitCode: null, end: null, quota: null, stopped: null, unsafe: null, failedToStart: null, gone: true, stderr: '' };
     const parse = adapter.parser();
@@ -132,7 +132,7 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
     child.on('spawn', () => {
       hooks.started(child.pid!);
       // Only now: if Atlas dies before it has written the number down, the program never learns what to do.
-      if (adapter.dialogue) send(adapter.dialogue.opening(options.prompt));
+      if (adapter.dialogue) send(adapter.dialogue.opening(options.prompt, options.files ?? []));
       else child.stdin.end(options.prompt);
       if (options.signal.aborted) onAbort();
     });

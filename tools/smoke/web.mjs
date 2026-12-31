@@ -10,6 +10,7 @@ import { chromium } from 'playwright-core';
 import '../clean-types.mjs';
 import { backupChecks } from './backup.mjs';
 import { chatChecks } from './chat.mjs';
+import { filesChecks } from './files.mjs';
 import { conflictChecks } from './conflict.mjs';
 import { pilotChecks } from './pilot.mjs';
 import { reviewChecks } from './review.mjs';
@@ -97,6 +98,11 @@ run: try {
   const noErrors = () => {
     const unexpected = problems.filter((p) => !/status of (400|409)/.test(p));
     check(`no page errors ${unexpected.join(' | ')}`, unexpected.length === 0);
+    if (unexpected.some((p) => /status of 5/.test(p))) for (const [i, p] of processes.entries()) {
+      const lines = p.log.split('\n');
+      const near = new Set(lines.flatMap((l, n) => (/ERROR|Failed to proxy|ECONN|Error:/.test(l) ? [n, n + 1, n + 2, n + 3, n + 4] : [])));
+      console.log(`--- log ${i}\n${lines.filter((_, n) => near.has(n)).slice(-60).join('\n')}`);
+    }
   };
   const see = (text) => page.getByText(text).first().waitFor().then(() => true, () => false);
 
@@ -110,7 +116,8 @@ run: try {
   const backup = () => backupChecks(tools);
   const skills = () => skillsChecks(tools);
   const motion = () => motionChecks({ ...tools, browser, shots });
-  const only = { backup, skills, motion, pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
+  const files = () => filesChecks(tools);
+  const only = { backup, files, skills, motion, pilot, conflict, runtime, review, chat: fromChat }[process.env.ATLAS_SMOKE_ONLY];
   if (only) {
     await only();
     // Atlas opens again in the middle of that one: requests fail meanwhile.
@@ -390,6 +397,7 @@ run: try {
   await pilot();
   await conflict();
   await skills();
+  await files();
   await motion();
 
   const chatUrl = planUrl.replace(/tasks$/, 'chat');

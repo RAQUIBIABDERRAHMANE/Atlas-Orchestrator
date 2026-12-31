@@ -15,14 +15,14 @@ const NO_HOOKS = path.join(tmpdir(), 'atlas-no-hooks');
 /** Atlas runs Git outside any sandbox on files an agent wrote, so nothing in the repository may start a program. */
 const SAFE = ['core.fsmonitor=false', 'core.quotepath=false', 'core.longpaths=true', 'commit.gpgsign=false', 'gc.auto=0', 'maintenance.auto=false', 'advice.detachedHead=false'];
 
-export async function git(place: Place, args: string[], options: { timeoutMs?: number; accept?: number[]; input?: string; config?: string[] } = {}): Promise<string> {
+export async function git(place: Place, args: string[], options: { timeoutMs?: number; accept?: number[]; input?: string; config?: string[]; env?: Record<string, string> } = {}): Promise<string> {
   mkdirSync(NO_HOOKS, { recursive: true });
   const where = 'repo' in place ? ['-C', place.repo] : ['--git-dir', place.gitDir, '--work-tree', place.workTree];
   const cwd = 'repo' in place ? place.repo : place.workTree;
   if (!existsSync(cwd)) throw new GitProblem(`Dossier introuvable : ${cwd}`);
   const { code, stdout, stderr, problem } = await capture(
     { command: 'git', args: [...where, ...[...SAFE, `core.hooksPath=${NO_HOOKS}`, ...(options.config ?? [])].flatMap((c) => ['-c', c]), ...args] },
-    { cwd, timeoutMs: options.timeoutMs ?? 60_000, input: options.input, env: { ...childEnv(), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, LC_ALL: 'C' } },
+    { cwd, timeoutMs: options.timeoutMs ?? 60_000, input: options.input, env: { ...childEnv(), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, LC_ALL: 'C', ...options.env } },
   );
   if (problem === 'missing') throw new GitProblem('Git est introuvable sur ce PC.');
   if (problem === 'timeout') throw new GitProblem('Git n’a pas répondu à temps.');
@@ -41,7 +41,7 @@ export interface Checkout {
   files: FileChange[];
 }
 /** Commit, branch and uncommitted changes in one call: each Git start costs more than what it does. */
-export async function checkout(place: Place, untracked: 'all' | 'normal' = 'all'): Promise<Checkout> {
+export async function checkout(place: Place, untracked: 'all' | 'normal' | 'no' = 'all'): Promise<Checkout> {
   const lines = nul(await git(place, ['status', '--porcelain=v2', '--branch', '-z', `--untracked-files=${untracked}`, '--no-renames']));
   const header = (name: string) => lines.find((l) => l.startsWith(`# branch.${name} `))?.slice(name.length + 10);
   const [oid, branch] = [header('oid'), header('head')];
@@ -88,17 +88,36 @@ export async function contains(place: Place, ref: string, commit: string): Promi
   return count.trim() === '0';
 }
 
-/** The commit that joins both, made without any working folder. A list of files when they contradict each other. */
-export async function join(place: Place, ours: string, theirs: string, message: string): Promise<{ commit: string } | { conflicts: string[] }> {
+/** The commit that joins both, made without any working folder. A list of files when they contradict each other. The same `at` (in seconds) gives the same commit again. `known`: what both already have, when history does not say it. */
+export async function join(place: Place, ours: string, theirs: string, message: string, { at, known }: { at?: number; known?: string } = {}): Promise<{ commit: string } | { conflicts: string[] }> {
   if (await contains(place, ours, theirs)) return { commit: ours };
   if (await contains(place, theirs, ours)) return { commit: theirs };
-  const merge = ['merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', ours, theirs];
+  const merge = ['merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', ...(known ? [`--merge-base=${known}`] : []), ours, theirs];
   const [tree, ...conflicts] = nul(await git(place, merge, { accept: [1] }));
   if (conflicts.length) return { conflicts: [...new Set(conflicts)] };
   // Refuses here if Git reported a problem without naming a file.
   await git(place, merge);
-  const commit = await git(place, ['commit-tree', tree!, '-p', ours, '-p', theirs, '-F', '-'], { input: message, config: ['user.name=Atlas', 'user.email=atlas@localhost'] });
+  const commit = await git(place, ['commit-tree', tree!, '-p', ours, '-p', theirs, '-F', '-'], { input: message, config: ['user.name=Atlas', 'user.email=atlas@localhost'], ...(at && { env: { GIT_AUTHOR_DATE: `${at} +0000`, GIT_COMMITTER_DATE: `${at} +0000` } }) });
   return { commit: commit.trim() };
+}
+
+export async function mergeBase(place: Place, one: string, other: string): Promise<string | null> {
+  return (await git(place, ['merge-base', one, other], { accept: [1] })).trim() || null;
+}
+/** How many commits of the owner are searched for work that came back squashed into one. */
+const SEARCHED = 60;
+/** The commit of `branch` that already holds everything in `work`: by history, or because joining it there would change nothing. */
+export async function landing(place: Place, branch: string, work: string): Promise<string | null> {
+  if (await contains(place, branch, work)) return branch;
+  const since = await mergeBase(place, branch, work);
+  if (!since) return null;
+  // Oldest first: once the owner changes that code again, joining it no longer says anything.
+  const commits = (await git(place, ['log', '--first-parent', '--reverse', '--format=%H %T', `${since}..${branch}`])).split('\n').filter(Boolean).slice(-SEARCHED);
+  for (const line of commits) {
+    const [commit, tree] = line.split(' ') as [string, string];
+    if (nul(await git(place, ['merge-tree', '--write-tree', '--no-messages', '--name-only', '-z', commit, work], { accept: [1] })).join() === tree) return commit;
+  }
+  return null;
 }
 
 /** Files that contradict each other, without writing anything. */
@@ -226,6 +245,26 @@ export async function snapshot(repo: string): Promise<RepositorySnapshot> {
   if (existsSync(hooks)) for (const e of readdirSync(hooks, { withFileTypes: true })) hash.update(e.isFile() ? `${e.name}${readFileSync(path.join(hooks, e.name), 'base64')}` : e.name);
   const status = createHash('sha256').update(JSON.stringify(files)).digest('hex');
   return { refs, head: `${branch} ${commit}`, status, config: hash.digest('hex') };
+}
+/** A branch that Atlas itself moved, because the owner asked for it. */
+export interface Move {
+  ref: string;
+  /** Null when the branch did not exist. */
+  from: string | null;
+  to: string;
+}
+/** `before`, with what Atlas did since on the owner's request: that is no surprise. */
+export function expected(before: RepositorySnapshot, after: RepositorySnapshot, moves: Move[]): RepositorySnapshot {
+  const leads = (ref: string, from: string | undefined, to: string | undefined) => {
+    let at = from ?? null;
+    for (const m of moves) if (m.ref === ref && m.from === at) if ((at = m.to) === to) return true;
+    return false;
+  };
+  const refs = { ...before.refs };
+  for (const { ref } of moves) if (after.refs[ref] && leads(ref, before.refs[ref], after.refs[ref])) refs[ref] = after.refs[ref];
+  const [was, is] = [before.head, after.head].map((h) => ({ branch: h.slice(0, h.lastIndexOf(' ')), commit: h.slice(h.lastIndexOf(' ') + 1) }));
+  const same = was!.branch === is!.branch && leads(`refs/heads/${was!.branch}`, was!.commit, is!.commit);
+  return { ...before, refs, head: same ? after.head : before.head };
 }
 export const SETTINGS_CHANGED = 'Les réglages Git ou les hooks du dépôt ont changé.';
 /** Differences in plain words. The owner may have made them: Atlas cannot tell. */

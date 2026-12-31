@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CLAUDE_MODELS, type Diagnostic } from '@atlas/shared';
 import { capture, childEnv, type Command } from '../processes.js';
 import { TOOLS } from './claude-guard.js';
-import { type Adapter, atLeast, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, versionOf } from './types.js';
+import { type Adapter, atLeast, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, userMessage, versionOf } from './types.js';
 
 /**
  * Claude Code 2.1.358 can add this one by itself, also in the middle of a session, whatever `--tools` says. It only
@@ -100,7 +100,7 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
     },
 
     dialogue: {
-      opening: (prompt) => JSON.stringify({ type: 'user', message: { role: 'user', content: prompt }, parent_tool_use_id: null, session_id: '' }),
+      opening: userMessage,
       answer: (id, { allowed, reason }, input) => controlAnswer(id, allowed ? { behavior: 'allow', updatedInput: input } : { behavior: 'deny', message: reason }),
     },
 

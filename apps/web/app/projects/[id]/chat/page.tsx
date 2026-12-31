@@ -7,6 +7,7 @@ import { Arrivals, Arrive } from '@/components/atlas/arrive';
 import { Conversations } from '@/components/atlas/conversations';
 import { Desk, useDesk } from '@/components/atlas/desk/desk';
 import type { Talk } from '@/components/atlas/desk/questions';
+import { Drafts, MessageFiles, pasted, PickFiles, useDrafts, useDrop } from '@/components/atlas/files';
 import { ItemsPanel } from '@/components/atlas/items-panel';
 import { Markdown } from '@/components/atlas/markdown';
 import { useProject } from '@/components/atlas/project-context';
@@ -20,18 +21,22 @@ import { useLive } from '@/lib/live';
 import { formatDate } from '@/lib/labels';
 import { cx } from '@/utils/cx';
 
-function Composer({ disabled, onSend }: { disabled: boolean; onSend: (content: string) => Promise<void> }) {
+function Composer({ projectId, disabled, onSend }: { projectId: string; disabled: boolean; onSend: (body: { content: string; files: string[] }) => Promise<void> }) {
+  const files = useDrafts(projectId);
+  const dropping = useDrop(true, files.add);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [error, setError] = useState('');
+  const ready = (!!text.trim() || files.ready.length > 0) && !files.waiting && !disabled && !sending;
   const send = async (event?: FormEvent) => {
     event?.preventDefault();
-    if (!text.trim() || disabled || sending) return;
+    if (!ready) return;
     setSending(true);
     setError('');
     try {
-      await onSend(text);
+      await onSend({ content: text, files: files.ready.map((f) => f.id) });
       setText('');
+      files.clear();
     } catch (e) {
       setError(messageOf(e));
     } finally {
@@ -44,16 +49,27 @@ function Composer({ disabled, onSend }: { disabled: boolean; onSend: (content: s
     void send();
   };
   return (
-    <form onSubmit={send} className="flex flex-col gap-1.5">
+    <form onSubmit={send} className={cx('flex flex-col gap-1.5 rounded-2xl', dropping && 'outline-2 outline-offset-4 outline-dashed outline-border-focus-ring')}>
+      <Drafts {...files} />
       <div className="flex items-end gap-2">
-        <div className="min-w-0 flex-1" onKeyDown={onKeyDown}>
+        <PickFiles label="Joindre des fichiers" iconOnly disabled={sending} onPick={files.add} />
+        <div
+          className="min-w-0 flex-1"
+          onKeyDown={onKeyDown}
+          onPaste={(e) => {
+            const found = pasted(e.clipboardData);
+            if (!found.length) return;
+            e.preventDefault();
+            files.add(found);
+          }}
+        >
           <Textarea aria-label="Message à Atlas" placeholder="Décris ton idée, une contrainte ou une décision" rows={1} autoResize maxRows={10} maxLength={20_000} value={text} onChange={setText} />
         </div>
-        <Button type="submit" leadingIcon={RiSendPlane2Line} disabled={disabled || sending || !text.trim()}>
+        <Button type="submit" leadingIcon={RiSendPlane2Line} disabled={!ready}>
           Envoyer
         </Button>
       </div>
-      <p className="text-caption-1-regular text-text-secondary max-sm:hidden">Entrée pour envoyer, Maj + Entrée pour aller à la ligne.</p>
+      <p className="text-caption-1-regular text-text-secondary max-sm:hidden">{dropping ? 'Lâche les fichiers pour les joindre.' : 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Colle ou glisse une image, un PDF ou un fichier de texte.'}</p>
       <FormMessage>{error}</FormMessage>
     </form>
   );
@@ -111,7 +127,10 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
                   </span>
                 </p>
                 {m.role === 'owner' ? (
-                  <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-ee-md bg-background-secondary-default px-4 py-3 text-body-regular">{m.content}</p>
+                  <>
+                    {m.content && <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-ee-md bg-background-secondary-default px-4 py-3 text-body-regular">{m.content}</p>}
+                    <MessageFiles projectId={project.id} files={m.files} readOnly={readOnly} />
+                  </>
                 ) : (
                   <>
                     <Markdown>{m.content}</Markdown>
@@ -136,7 +155,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
             <>
               <Desk projectId={project.id} desk={desk} messages={messages} talk={talk} replying={active} />
               <Dock>
-                <Composer disabled={active} onSend={(content) => talk('messages', { content })} />
+                <Composer projectId={project.id} disabled={active} onSend={(body) => talk('messages', body)} />
               </Dock>
             </>
           )}
@@ -191,7 +210,7 @@ function ChatPage() {
                 <div className="flex flex-col gap-4">
                   <p className="text-body-regular text-text-secondary">Explique ton projet à Atlas : l’idée, le but, les contraintes, ce qui existe déjà. Il te posera des questions pour cadrer la suite.</p>
                   <Desk projectId={project.id} desk={desk} messages={[]} talk={start} replying={false} />
-                  <Composer disabled={false} onSend={(content) => start('messages', { content })} />
+                  <Composer projectId={project.id} disabled={false} onSend={(body) => start('messages', body)} />
                 </div>
               )}
               </div>

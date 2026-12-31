@@ -114,7 +114,7 @@ export async function reviewChecks({ page, base, repo, check, shot }) {
   await verdict('Les tests passent', 'Rempli');
   check('nothing is missing any more', (await page.getByText('Pour accepter, il manque').count()) === 0);
   await page.getByRole('button', { name: 'Accepter le travail' }).click();
-  check('accepted work says how to merge it', await visible(page.getByText(`git merge ${first.branch}`)));
+  check('accepted work says where to merge it', await visible(page.getByRole('link', { name: 'page Git du projet' })));
   await shot('review-done');
   await page.goto(`${home}/tasks/${tasks[0].id}`);
   check('the task keeps its reviews and its evidence', (await visible(page.getByRole('listitem', { name: 'Revue 2' }))) && (await visible(page.getByText(/^Preuve : Revue 2, commit/))));

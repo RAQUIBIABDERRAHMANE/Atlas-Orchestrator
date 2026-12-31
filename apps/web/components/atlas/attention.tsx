@@ -7,13 +7,6 @@ import { useApi } from '@/lib/api';
 import { ATTENTION, formatDate } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 
-const target = (a: Attention) => {
-  if (a.kind === 'held') return '/agents';
-  if (a.kind === 'command') return `/projects/${a.projectId}/chat`;
-  if (a.executionId) return `/executions/${a.executionId}`;
-  return `/projects/${a.projectId}/tasks/${a.taskId}`;
-};
-
 /** What waits for the owner. Nothing is shown when nothing does. */
 export function AttentionPanel({ projectId, className }: { projectId?: string; className?: string }) {
   const { data, error, reload } = useApi<Attention[]>(`/attention${projectId ? `?projectId=${projectId}` : ''}`);
@@ -30,7 +23,7 @@ export function AttentionPanel({ projectId, className }: { projectId?: string; c
       <ul aria-label="À traiter" className="divide-y divide-separator-border">
         {data.map((a) => (
           <li key={`${a.kind}${a.taskId ?? a.projectId}${a.title}${a.kind === 'command' ? a.since : ''}`}>
-            <Link href={target(a)} className="-mx-3 flex flex-wrap items-start gap-x-4 gap-y-1 rounded-xl px-3 py-3 outline-none hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+            <Link href={a.path} className="-mx-3 flex flex-wrap items-start gap-x-4 gap-y-1 rounded-xl px-3 py-3 outline-none hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
               <span className="min-w-0 flex-1 basis-60">
                 <span className="block break-words text-body-medium">
                   {a.taskNumber && <span className="text-text-secondary">T-{a.taskNumber}</span>} {a.title}

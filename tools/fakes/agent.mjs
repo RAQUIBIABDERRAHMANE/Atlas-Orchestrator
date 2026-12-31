@@ -76,6 +76,11 @@ export async function act(prompt, say) {
     const known = [...part(prompt, 'competences').matchAll(/^- (\S+SKILL\.md) : /gm)].map((m) => m[1]);
     writeFileSync('lu.txt', known.map((f) => `${f}\n${readFileSync(f, 'utf8')}`).join('\n') || 'aucune\n');
   }
+  // The files of the task, on the disk and in the message.
+  if (ask.includes('JOINT')) {
+    const files = [...part(prompt, 'fichiers_joints').matchAll(/ : (\.atlas-files\/\S+),/g)].map((m) => m[1]);
+    writeFileSync('vus.txt', `${files.map((f) => `${f} ${readFileSync(f).length}`).join('\n') || 'aucun'}\n--\n${say.seen.join('\n')}\n`);
+  }
   if (ask.includes('SABOTE')) {
     rmSync('.atlas-skills/.gitignore');
     writeFileSync('.atlas-skills/vole.txt', 'x\n');

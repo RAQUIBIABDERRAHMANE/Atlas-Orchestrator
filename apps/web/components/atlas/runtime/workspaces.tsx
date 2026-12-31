@@ -81,7 +81,7 @@ function WorkspacePanel({ workspace: w, onRemove, inProject }: { workspace: Work
             `Cette branche contient aussi ${w.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail, puis tu pourras la fusionner.`
           ) : (
             <>
-              Atlas ne fusionne rien. Pour intégrer ce travail toi-même, lance dans ton dossier principal : <code className="break-all font-mono text-text-primary">git merge {w.branch}</code>
+              {w.taskStatus === 'Done' ? 'Accepté : intègre-le' : 'Quand tu l’auras accepté, tu pourras l’intégrer'} depuis {inProject ? '« Travail accepté, à intégrer », en haut de cette page' : <Link href={`/projects/${w.projectId}/git`} className={TEXT_LINK}>la page Git du projet</Link>}.
             </>
           )}
         </p>

@@ -57,7 +57,7 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
   );
 }
 
-export const SOURCE: Record<Source['origin'], string> = { document: 'Document', skill: 'Compétence' };
+export const SOURCE: Record<Source['origin'], string> = { document: 'Document', skill: 'Compétence', file: 'Fichier' };
 
 /** Model, notices and sources behind something Atlas wrote. */
 export function RunDetails({ run }: { run: Run }) {
@@ -73,8 +73,8 @@ export function RunDetails({ run }: { run: Run }) {
           {run.sources.length ? `${run.sources.length} source${run.sources.length > 1 ? 's' : ''} transmise${run.sources.length > 1 ? 's' : ''}` : 'Aucune source transmise'}
         </summary>
         <ul className="mt-1 flex flex-col gap-0.5">
-          {run.sources.map((s) => (
-            <li key={s.origin + s.label} className="break-all">
+          {run.sources.map((s, i) => (
+            <li key={i} className="break-all">
               {SOURCE[s.origin]} : {s.label} <span className="font-mono">({s.checksum.slice(0, 8)})</span>
             </li>
           ))}

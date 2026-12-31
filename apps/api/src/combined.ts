@@ -123,7 +123,8 @@ export class Combined {
     });
   }
 
-  private inTurn<T>(project: Project, work: () => Promise<T>): Promise<T> {
+  /** One change at a time to what a project gathers. */
+  inTurn<T>(project: Project, work: () => Promise<T>): Promise<T> {
     const turn = (this.turns.get(project.id) ?? Promise.resolve()).catch(() => {}).then(work);
     this.turns.set(project.id, turn);
     return turn;

@@ -7,9 +7,10 @@ import { useApi, usePolling } from '@/lib/api';
 import { type Card, cardsOf, type DeskState } from '@/lib/cards';
 import { useLive } from '@/lib/live';
 import { Conflict } from '@/components/atlas/conflict';
+import { MergeCard } from '@/components/atlas/integration';
 import { CommandCard, PilotCard } from './pilot';
 import { ItemsCard, QuestionsCard, RecapCard, type Talk } from './questions';
-import { AnswersCard, AttentionCard, ExecutionCard, LaunchCard, MergeCard, ReviewWindow } from './work';
+import { AnswersCard, AttentionCard, ExecutionCard, LaunchCard, ReviewWindow } from './work';
 import { DocumentCard, DocumentsCard, PlanCard, StartCard, WritingCard } from './writing';
 
 /** Everything the cards are made from. They follow the project's state, wherever a change comes from. */
@@ -41,7 +42,7 @@ function Cards({ projectId, state, refresh, messages, talk, replying }: { projec
     suggestion: answer?.suggestedDocument ? { document: answer.suggestedDocument, at: answer.createdAt } : null,
     spokenAt: messages.findLast((m) => m.role === 'owner')?.createdAt ?? null,
   });
-  const done = state.plan.tasks.filter((t) => t.status === 'Done').map((t) => t.number).join();
+  const changed = JSON.stringify([state.plan.tasks.filter((t) => t.status === 'Done').map((t) => t.number), state.extras.autopilot.work]);
   const draw = (c: Card) => {
     switch (c.kind) {
       case 'command': return <CommandCard key={c.key} request={c.request} refresh={refresh} />;
@@ -61,7 +62,7 @@ function Cards({ projectId, state, refresh, messages, talk, replying }: { projec
       case 'plan': return <PlanCard key={c.key} tasks={c.tasks} plan={state.plan} replaceRunId={c.replaceRunId} projectId={projectId} refresh={refresh} />;
       case 'answers': return <AnswersCard key={c.key} tasks={c.tasks} plan={state.plan} refresh={refresh} />;
       case 'attention': return <AttentionCard key={c.key} attention={c.attention} task={c.task} plan={state.plan} projectId={projectId} refresh={refresh} onReview={setReview} />;
-      case 'merge': return <MergeCard key={c.key} projectId={projectId} done={done} autopilot={state.extras.autopilot} plan={state.plan} />;
+      case 'merge': return <MergeCard key={c.key} projectId={projectId} changed={changed} />;
       case 'launch': return <LaunchCard key={c.key} tasks={c.tasks} pilot={state.extras.autopilot.on} projectId={projectId} refresh={refresh} />;
       case 'start': return <StartCard key={c.key} what={c.what} exists={c.exists} blocker={c.blocker} projectId={projectId} refresh={refresh} />;
     }

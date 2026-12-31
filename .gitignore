@@ -10,3 +10,5 @@ data/
 *.tsbuildinfo
 next-env.d.ts
 .next-smoke/
+.next-desktop/
+.next-desktop-test/

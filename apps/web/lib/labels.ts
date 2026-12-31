@@ -132,6 +132,7 @@ export const FIELDS: Record<string, string> = {
   changeSummary: 'Résumé',
   checksum: 'Empreinte',
   title: 'Titre',
+  tasks: 'Tâches',
   objective: 'Objectif',
   targetDate: 'Date cible',
   acceptanceCriteria: 'Critères d’acceptation',

@@ -5,6 +5,7 @@ import {
   type DocumentVersion, draftDocumentSchema, isActive, type Run, saveDocumentSchema, type Source,
 } from '@atlas/shared';
 import { z } from 'zod';
+import { FILE_NAMES } from './attachments.js';
 import { Audit } from './audit.js';
 import { block, DATA_RULE, ProjectContext, sha256 } from './context.js';
 import { Database } from './database.js';
@@ -265,7 +266,7 @@ export class Documents {
       });
       // The draft of the PRD counts more than the version it replaces.
       const all: Source[] = [...waiting.map(({ label, checksum }) => ({ origin: 'document' as const, label, checksum })), ...sources];
-      const messages = this.db.sql.prepare('SELECT m.role, m.content FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.project_id = ? ORDER BY m.id').all(run.projectId) as { role: 'owner' | 'atlas'; content: string }[];
+      const messages = this.db.sql.prepare(`SELECT m.role, m.content, ${FILE_NAMES} AS files FROM messages m JOIN conversations c ON c.id = m.conversation_id WHERE c.project_id = ? ORDER BY m.id`).all(run.projectId) as { role: 'owner' | 'atlas'; content: string; files: string | null }[];
       const history = this.context.transcript(messages);
       const prompt = [text, block('documents_en_attente', waiting.map((w) => `## ${w.label}\n${w.content}`).join('\n\n')), history.text, block('version_actuelle', current), block('consignes_du_proprietaire', run.instructions), `Rédige le document « ${DOCUMENT_LABELS[type]} ».`].filter(Boolean).join('\n\n');
       return { system: system(type), prompt, sources: all, notices: history.notice ? [...notices, history.notice] : notices };

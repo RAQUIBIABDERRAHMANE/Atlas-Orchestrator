@@ -3,6 +3,7 @@ import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type Settin
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Backups } from '@/components/atlas/backups';
+import { DesktopPanel } from '@/components/atlas/desktop';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
 import { Loaded, PageHeader, Panel } from '@/components/atlas/ui';
 import { Button } from '@/components/base/buttons/button';
@@ -153,6 +154,7 @@ export default function SettingsPage() {
       <PageHeader title="Réglages" />
       <Loaded {...settings}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
       <div className="mt-6 flex flex-col gap-6">
+        <DesktopPanel />
         <Backups />
         <Panel title="Tous les projets à la fois">
           <ul className="grid gap-x-6 sm:grid-cols-2">

@@ -18,7 +18,7 @@ export class Supervisor {
   ) {}
 
   attention(projectId?: string): Attention[] {
-    const found: Attention[] = [];
+    const found: Omit<Attention, 'path'>[] = [];
     for (const e of this.executions.list({ projectId, active: true, limit: 1000 }).executions) {
       if (!e.silentSince) continue;
       const base = { projectId: e.projectId, projectName: e.projectName, taskId: e.taskId, taskNumber: e.taskNumber, executionId: e.id, title: e.taskTitle, since: e.silentSince };
@@ -58,7 +58,7 @@ export class Supervisor {
       found.push({ kind: 'held', projectId: null, projectName: null, taskId: null, taskNumber: null, executionId: null, title: a.name, reason: a.heldReason ?? '', advice: 'Les tâches en attente reprendront seules à la date prévue. Tu peux aussi les confier à un autre agent.', since: a.heldUntil });
     }
     const order: Attention['kind'][] = ['command', 'silent', 'blocked', 'review', 'idle', 'prerequisite', 'held'];
-    return found.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind));
+    return found.sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind)).map((a) => ({ ...a, path: pathOf(a) }));
   }
 
   private afterFailure(t: Row): string {
@@ -70,6 +70,13 @@ export class Supervisor {
     if (row >= 2) return `${row} échecs de suite avec ${this.agents.info(last[0]!.agent as Runner).name}. Relis le journal, puis découpe la tâche ou recrée-la pour un autre agent.`;
     return 'Lis la fin du journal, puis relance avec une consigne si besoin.';
   }
+}
+
+function pathOf(a: Omit<Attention, 'path'>): string {
+  if (a.kind === 'held') return '/agents';
+  if (a.kind === 'command') return `/projects/${a.projectId}/chat`;
+  if (a.executionId) return `/executions/${a.executionId}`;
+  return `/projects/${a.projectId}/tasks/${a.taskId}`;
 }
 
 @Controller('api/attention')

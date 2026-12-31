@@ -5,10 +5,11 @@ import { Controller, Get, Module } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { NextFunction, Request, Response } from 'express';
 import type { NestExpressApplication } from '@nestjs/platform-express';
-import type { Runner } from '@atlas/shared';
+import { MAX_FILE_BYTES, type Runner } from '@atlas/shared';
 import { claudeAdapter } from './adapters/claude.js';
 import { codexAdapter, codexCommand, codexSandbox } from './adapters/codex.js';
 import { ADAPTERS, Agents, AgentsController } from './agents.js';
+import { Attachments, AttachmentsController } from './attachments.js';
 import { Audit, AuditController } from './audit.js';
 import { Autopilot, AutopilotController } from './autopilot.js';
 import { Conflicts } from './conflicts.js';
@@ -25,6 +26,7 @@ import { Documents, DocumentsController } from './documents.js';
 import { Executions, ExecutionsController } from './executions.js';
 import { Exports, ExportsController } from './exports.js';
 import { ErrorFilter, localOnly } from './http.js';
+import { Integrations, IntegrationsController } from './integrations.js';
 import { Live, LiveController } from './live.js';
 import { MetricsController, MetricsService } from './metrics.js';
 import { PlanProposals } from './plan-proposals.js';
@@ -36,13 +38,15 @@ import { SettingsController, SettingsService } from './settings.js';
 import { defaultPlaces, SKILL_PLACES, type SkillPlaces, Skills, SkillsController } from './skills.js';
 import { Slots } from './slots.js';
 import { Supervisor, SupervisorController } from './supervisor.js';
+import { Updates } from './updates.js';
 import { defaultWorktrees, Workspaces, WorkspacesController, WORKTREES_DIR } from './workspaces.js';
 
 @Controller('api/health')
 class HealthController {
   @Get()
   get() {
-    return { status: 'ok' };
+    // The desktop application joins an Atlas that already runs, and nothing else that would answer here.
+    return { status: 'ok', app: 'atlas' };
   }
 }
 
@@ -73,7 +77,7 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
-      controllers: [HealthController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController, BackupsController, ExportsController, SkillsController],
+      controllers: [HealthController, AttachmentsController, IntegrationsController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController, BackupsController, ExportsController, SkillsController],
       providers: [
         { provide: Database, useValue: db },
         { provide: Claude, useValue: new Claude(claude, cwd) },
@@ -84,13 +88,14 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
         { provide: SKILL_PLACES, useValue: skillPlaces },
         { provide: DATABASE_FILE, useValue: databaseFile },
         { provide: RESTART, useValue: restart },
-        Audit, Slots, Live, Checks, Commands, Combined, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService, Backups, Exports, Skills,
+        Audit, Attachments, Slots, Live, Updates, Checks, Commands, Combined, Integrations, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService, Backups, Exports, Skills,
       ],
     },
     { bodyParser: false, ...(quiet && { logger: false as const }) },
   );
   app.use(localOnly(allowedPorts));
   app.useBodyParser('json', { limit: '3mb' });
+  app.useBodyParser('raw', { type: 'application/octet-stream', limit: MAX_FILE_BYTES });
   // Whatever the owner changes shows in every open page, and lets Atlas go on at once.
   const live = app.get(Live);
   app.use((req: Request, res: Response, next: NextFunction) => {
@@ -105,6 +110,7 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
 export async function start(app: NestExpressApplication) {
   // First: a copy of the data as the last Atlas left them.
   app.get(Backups).start();
+  app.get(Attachments).start();
   app.get(Runs).start();
   await app.get(Checks).start();
   await app.get(Executions).start();

@@ -1,8 +1,12 @@
+import path from 'node:path';
+
 // Atlas sends nothing outside this machine by default (NFR-008).
 process.env.NEXT_TELEMETRY_DISABLED = '1';
 
 /** @type {import('next').NextConfig} */
 export default {
+  // For the desktop application: a website that carries what it needs, and runs without the rest of the project.
+  ...(process.env.ATLAS_STANDALONE && { output: 'standalone', outputFileTracingRoot: path.resolve(import.meta.dirname, '../..') }),
   poweredByHeader: false,
   // The smoke test builds elsewhere, so it never disturbs a running Atlas.
   distDir: process.env.ATLAS_DIST_DIR ?? '.next',

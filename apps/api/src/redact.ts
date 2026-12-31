@@ -5,6 +5,8 @@ const KEYS = [
   /\b(?:sk-|gh[pousr]_|github_pat_|glpat-|xox[abprs]-|AIza|ya29\.|AKIA|hf_|npm_)[\w-]{12,}/g,
   /\beyJ[\w-]{10,}\.[\w-]{10,}\.[\w-]{5,}/g,
   /(?<=:\/\/[^\s:/@]+:)[^\s@/]+(?=@)/g,
+  // A token alone in an address.
+  /(?<=https?:\/\/)[^\s:/@]{20,}(?=@)/g,
 ];
 const LABELLED = /(?<=\b(?:password|passwd|mot de passe|secret|token|api[_ -]?key)\b["'*`]*\s*[:=]\s*["'`]?)[^\s"'`]{6,}/gi;
 

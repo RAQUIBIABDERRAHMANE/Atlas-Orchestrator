@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
 import { type DeskExtras, type AutopilotState, autopilotSchema, type CheckRun, type Conflict, type Execution, isRunner, type Project, type Task } from '@atlas/shared';
 import { Agents } from './agents.js';
@@ -16,6 +15,7 @@ import { Live } from './live.js';
 import { Planning } from './planning.js';
 import { Projects } from './projects.js';
 import { Slots } from './slots.js';
+import { Updates } from './updates.js';
 
 type Row = Record<string, string | number | null>;
 const RETRY_MS = 60_000;
@@ -51,6 +51,7 @@ export class Autopilot implements OnModuleDestroy {
     @Inject(Combined) private readonly combined: Combined,
     @Inject(Agents) private readonly agents: Agents,
     @Inject(Conflicts) private readonly conflicts: Conflicts,
+    @Inject(Updates) private readonly updates: Updates,
     @Inject(Slots) slots: Slots,
     @Inject(Live) private readonly pages: Live,
   ) {
@@ -344,18 +345,8 @@ export class Autopilot implements OnModuleDestroy {
     this.say(project.id, `attempt:${e.id}`, [`${name(task)} ${what.trim()}`, files, cut && `Compte rendu de l’agent, non vérifié :\n\n${cut.replace(/^/gm, '> ')}`].filter(Boolean).join('\n\n'));
   }
 
-  /** Once per event, in the conversation the owner used last. */
   private say(projectId: string, event: string, content: string) {
-    if (this.db.sql.prepare('SELECT 1 FROM chat_updates WHERE event = ?').get(event)) return;
-    this.db.transaction(() => {
-      const now = new Date().toISOString();
-      let id = this.db.sql.prepare('SELECT id FROM conversations WHERE project_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1').get(projectId)?.id as string | undefined;
-      if (!id) this.db.sql.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run((id = randomUUID()), projectId, 'Suivi du projet', now, now);
-      const { lastInsertRowid } = this.db.sql.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'atlas', ?, ?)").run(id, content, now);
-      this.db.sql.prepare('INSERT INTO chat_updates VALUES (?, ?, ?)').run(event, lastInsertRowid, now);
-      this.db.sql.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, id);
-    });
-    this.pages.changed();
+    this.updates.say(projectId, event, content);
   }
 }
 

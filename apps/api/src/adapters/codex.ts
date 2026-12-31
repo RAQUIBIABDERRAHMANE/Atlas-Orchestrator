@@ -115,11 +115,11 @@ export function codexAdapter(cli: Command): Adapter {
       return { ready: diagnostics.every((d) => d.ok), version, executable, diagnostics, models: known };
     },
 
-    launch({ model, effort }) {
+    launch({ model, effort, images = [] }) {
       return {
         command: cli.command,
         // `never` asks nobody: what the sandbox refuses fails. The sandbox stays on.
-        args: [...cli.args, 'exec', '--json', '--ignore-user-config', '--ignore-rules', '--ephemeral', ...configs(['approval_policy="never"', ...SANDBOX]), ...(effort ? ['--effort', effort] : []), ...(model ? ['--model', model] : []), '-'],
+        args: [...cli.args, 'exec', ...images.map((image) => `--image=${image}`), '--json', '--ignore-user-config', '--ignore-rules', '--ephemeral', ...configs(['approval_policy="never"', ...SANDBOX]), ...(effort ? ['--effort', effort] : []), ...(model ? ['--model', model] : []), '-'],
         env: childEnv(),
       };
     },

@@ -153,11 +153,11 @@ describe('going back to a copy', () => {
     await project(app, 'Ancien');
     const name = await save(app);
     // What an update leaves next to the data.
-    const update = `${file}.before-0009_skills`;
+    const update = `${file}.before-0011_attachments`;
     writeFileSync(update, readFileSync(path.join(folder(file), name)));
     const last = readdirSync(path.resolve(import.meta.dirname, '../src/migrations')).toSorted().at(-1)!;
-    expect(last).toContain('_skills');
-    change(update, `DELETE FROM schema_migrations WHERE name = '${last}'; DROP TABLE skill_files; DROP TABLE skills;`);
+    expect(last).toContain('_attachments');
+    change(update, `DELETE FROM schema_migrations WHERE name = '${last}'; DROP TABLE task_attachments; DROP TABLE message_attachments; DROP TABLE attachments; DROP TABLE attachment_contents;`);
     utimesSync(update, new Date(), new Date());
     expect((await state(app)).backups.map((b) => b.kind)).toContain('update');
     expect((await restore(app, path.basename(update))).status).toBe(200);

@@ -14,6 +14,14 @@ if (flags[0] === 'auth') {
   process.exit(0);
 }
 let prompt = '';
+/** What came as an image or a PDF, in order. */
+let seen = [];
+/** A message is a text, or parts of it with images and PDFs between them. */
+const read = (content) => {
+  if (typeof content === 'string') return content;
+  seen = content.filter((c) => c.source).map((c) => `${c.source.media_type} ${Buffer.from(c.source.data, 'base64').length}`);
+  return content.filter((c) => c.type === 'text').at(-1).text;
+};
 const answers = new Map();
 if (flags.includes('--input-format')) {
   // Its input stays open: the prompt first, then the answers to its questions.
@@ -21,7 +29,7 @@ if (flags.includes('--input-format')) {
   prompt = await new Promise((ready) => {
     lines.on('line', (line) => {
       const m = JSON.parse(line);
-      if (m.type === 'user') ready(m.message.content);
+      if (m.type === 'user') ready(read(m.message.content));
       if (m.type === 'control_response') answers.get(m.response.request_id)?.(m.response.response);
     });
   });
@@ -42,6 +50,7 @@ if (!flags.includes('--json-schema')) {
   if (prompt.includes('OUTIL')) tools = [...tools, 'WebFetch'];
   init(tools);
   await act(prompt, {
+    seen,
     unsafe: () => new Promise((r) => setTimeout(r, 30_000)),
     message: (text) => emit({ type: 'assistant', message: { content: [{ type: 'text', text }] } }),
     /** As Claude Code 2.1.358 did: the list of tools comes again in the middle of a session, with one more. */
@@ -136,7 +145,7 @@ const output = ask.includes('FORME')
   : isDraft
     ? { content: `# Document de démonstration\n\nConsignes : ${ask || 'aucune'}\n\n| Exigence | Priorité |\n|---|---|\n| Marcher hors ligne | P0 |\n`, changeSummary: 'Version de démonstration' }
     : {
-        reply: `**Bien reçu.** ${ask}\n\n<script>document.title = 'pirate'</script>\n\n![image](https://evil.example/pixel.png)\n\n[lien](https://example.com)`,
+        reply: `**Bien reçu.** ${ask}${seen.length ? `\n\nVu : ${seen.join(', ')}.` : ''}\n\n<script>document.title = 'pirate'</script>\n\n![image](https://evil.example/pixel.png)\n\n[lien](https://example.com)`,
         items: [
           { kind: 'decision', text: 'La base est SQLite.', options: [] },
           { kind: 'assumption', text: 'Un seul utilisateur.', options: [] },

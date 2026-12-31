@@ -46,7 +46,7 @@ it('applies each migration once, and refuses edited, failed or unknown ones', ()
   migration('0001_a.sql', 'CREATE TABLE a (z INTEGER);');
   expect(reopen).toThrow(/edited/);
   migration('0001_a.sql', 'CREATE TABLE a (x INTEGER);\n');
-  expect(() => new Database(file, path.resolve(import.meta.dirname, '../src/migrations'))).toThrow(/newer Atlas/);
+  expect(() => new Database(file, path.resolve(import.meta.dirname, '../src/migrations'))).toThrow(/newer or different version/);
 });
 
 it('copies existing data before a new migration, and only then', () => {

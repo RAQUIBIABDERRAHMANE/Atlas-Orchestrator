@@ -8,7 +8,7 @@ import { z } from 'zod';
 import { Audit } from './audit.js';
 import { Combined } from './combined.js';
 import { Database } from './database.js';
-import { changedBetween, checkout, commitsBetween, contains, folderLinks, git, GitProblem, head, merging, type RepositorySnapshot, SETTINGS_CHANGED, snapshot, unexpected } from './git.js';
+import { changedBetween, checkout, commitsBetween, contains, expected, folderLinks, git, GitProblem, head, merging, type RepositorySnapshot, SETTINGS_CHANGED, snapshot, unexpected } from './git.js';
 import { ZodPipe } from './http.js';
 import { sleep } from './processes.js';
 import { SettingsService } from './settings.js';
@@ -50,7 +50,7 @@ export interface Inspection {
   notices: string[];
 }
 
-/** One Git worktree and one branch per task. Atlas makes the commits; it never merges, pushes or deletes a branch. */
+/** One Git worktree and one branch per task. Atlas makes the commits; nothing here touches the owner's branch, pushes or deletes a branch. */
 @Injectable()
 export class Workspaces {
   /** Git locks the repository while it adds a worktree. */
@@ -158,6 +158,13 @@ export class Workspaces {
     this.db.sql.prepare('UPDATE workspaces SET prepared_at = ? WHERE id = ?').run(new Date().toISOString(), id);
   }
 
+  /** What changed outside the copies, except what the owner asked Atlas to do there. */
+  unexpected(repo: string, before: RepositorySnapshot, after: RepositorySnapshot): string[] {
+    const rows = this.db.sql.prepare("SELECT kind, branch, remote, from_commit, to_commit FROM integrations WHERE repository_path = ? AND status <> 'Failed' ORDER BY rowid").all(path.resolve(repo)) as Row[];
+    const moves = rows.map((r) => ({ ref: r.kind === 'pull' ? `refs/remotes/${r.remote}/${r.branch}` : `refs/heads/${r.branch}`, from: r.from_commit as string | null, to: r.to_commit as string }));
+    return unexpected(expected(before, after, moves), after);
+  }
+
   async before(w: WorkspaceRow) {
     const [at, repository] = await Promise.all([head(placeOf(w)), snapshot(w.repositoryPath)]);
     return { head: at, repository };
@@ -175,7 +182,7 @@ export class Workspaces {
     const place = placeOf(w);
     const notices = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
-    notices.push(...unexpected(before.repository, after));
+    notices.push(...this.unexpected(w.repositoryPath, before.repository, after));
     if (branch !== w.branch) return { headAfter: null, files: [], commits: [], notices: [...notices, `La copie de travail n’est plus sur la branche ${w.branch}. Atlas n’a rien enregistré : vérifie-la.`] };
     // After a crash, the commit can be Atlas's own: its message names the attempt.
     const recorded = tip !== before.head && (await git(place, ['log', '-1', '--format=%P%n%B', tip!])).trim() === `${before.head}\n${message}`.trim();
@@ -224,7 +231,7 @@ export class Workspaces {
     const place = placeOf(w);
     const links = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
-    const notices = [...links, ...(o.before ? unexpected(o.before, after) : [])];
+    const notices = [...links, ...(o.before ? this.unexpected(w.repositoryPath, o.before, after) : [])];
     if (branch !== w.branch) throw new GitProblem(`La copie de travail n’est plus sur la branche ${w.branch}.`);
     if (o.before && o.before.config !== after.config) throw new GitProblem(`${SETTINGS_CHANGED} Atlas n’a pas enregistré cette solution.`);
     if (changes.length > o.known + MANY_FILES) throw new GitProblem(`${changes.length - o.known} fichiers de trop ont changé : sans doute un dossier à ignorer (node_modules, dist…).`);

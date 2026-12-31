@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { RunStatus } from '@atlas/shared';
 import { asCommand, childEnv, type Command, killTree } from './processes.js';
 import { ADDED } from './adapters/claude.js';
-import { CREDITS_HINT, needsCredits } from './adapters/types.js';
+import { type Block, CREDITS_HINT, needsCredits, userMessage } from './adapters/types.js';
 import { redact } from './redact.js';
 
 export function claudeCommand(file = process.env.ATLAS_CLAUDE_PATH): Command {
@@ -17,6 +17,8 @@ export function claudeCommand(file = process.env.ATLAS_CLAUDE_PATH): Command {
 export interface ClaudeRequest<T extends z.ZodType> {
   system: string;
   prompt: string;
+  /** Images and PDFs, shown before the prompt. */
+  files?: Block[];
   output: T;
   model: string;
   effort: string;
@@ -39,10 +41,11 @@ export class Claude {
   ) {}
 
   ask<T extends z.ZodType>(request: ClaudeRequest<T>): Promise<ClaudeResult<z.output<T>>> {
+    const files = request.files ?? [];
     const { $schema: _, ...schema } = z.toJSONSchema(request.output, { io: 'input' });
     const args = [
       ...this.cli.args,
-      '-p', '--output-format', 'stream-json', '--verbose',
+      '-p', '--output-format', 'stream-json', '--verbose', ...(files.length ? ['--input-format', 'stream-json'] : []),
       '--safe-mode', '--strict-mcp-config', '--tools', '', '--disallowedTools', ADDED,
       '--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--no-session-persistence',
       '--model', request.model, '--effort', request.effort,
@@ -99,7 +102,7 @@ export class Claude {
       });
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr = (stderr + chunk).slice(-4000)));
       child.stdin.on('error', () => {}); // the process may exit before reading its input
-      child.stdin.end(request.prompt);
+      child.stdin.end(files.length ? `${userMessage(request.prompt, files)}\n` : request.prompt);
       child.on('error', (e: NodeJS.ErrnoException) => fail('Failed', e.code === 'ENOENT' ? 'Claude Code est introuvable sur ce PC.' : e.message));
       child.on('close', (code) => {
         if (stopped) return fail(stopped.status, stopped.error);

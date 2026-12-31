@@ -6,7 +6,7 @@ import { type CheckRun, type CheckStatus, type Diagnostic, type Project, runChec
 import type { z } from 'zod';
 import { Audit } from './audit.js';
 import { Database } from './database.js';
-import { checkout, GitProblem, type RepositorySnapshot, unexpected } from './git.js';
+import { checkout, GitProblem, type RepositorySnapshot } from './git.js';
 import { ZodPipe } from './http.js';
 import { Live } from './live.js';
 import { Planning } from './planning.js';
@@ -223,7 +223,7 @@ export class Checks implements OnModuleDestroy {
     const text = redactLog(plain(output)).trim();
     const notices = gone ? [] : [`Le programme (numéro ${pid}) n’a pas pu être arrêté. Ferme-le dans le Gestionnaire des tâches.`];
     const after = await this.workspaces.before(w);
-    notices.push(...unexpected(before, after.repository));
+    notices.push(...this.workspaces.unexpected(w.repositoryPath, before, after.repository));
     const { files } = await checkout(placeOf(w));
     if (files.length) notices.push(`Cette vérification a modifié la copie de travail : ${files.slice(0, 5).map((f) => f.path).join(', ')}${files.length > 5 ? ` et ${files.length - 5} autres` : ''}.`);
     const result = { exitCode: code, output: text.length > OUTPUT_LIMIT ? `[… début coupé par Atlas]\n${text.slice(-OUTPUT_LIMIT)}` : text, notices };

@@ -48,7 +48,7 @@ flowchart LR
     E -->|failed: one retry| D
     E -->|passed| F[Your review]
     F -->|corrections| D
-    F -->|accepted| G([You merge])
+    F -->|accepted| G([You merge or open a pull request])
 ```
 
 1. **Describe the idea.** Atlas says what it understood. Confirm it or correct it.
@@ -56,7 +56,7 @@ flowchart LR
 3. **Approve the plan.** It comes by itself after the last document: tasks, order, who does what, and the commands that will check the work. « Approuver et démarrer » lets Atlas lead.
 4. **Let the agents work.** Each task starts when those it needs are finished. The next tasks build on checked work before you have reviewed it. Results are posted in the chat. « Pause » stops new starts.
 5. **Allow or refuse commands.** Claude Code waits for your answer before it runs a command.
-6. **Review and merge.** Accept, ask for corrections or refuse. Then run the one `git merge` command shown.
+6. **Review and merge.** Accept, ask for corrections or refuse. Then press a button to merge the accepted work into your branch, or to open a pull request on GitHub. Atlas asks you to confirm first.
 
 For a project that already has a plan, « Laisser Atlas mener le plan » starts the same thing.
 
@@ -65,6 +65,8 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 | | |
 |---|---|
 | 💬 **Run a project from the chat** | Each project has its own conversations, with a search. Questions, documents, plan, commands, reviews: each one is a card with buttons. The other pages give the details. |
+| 📎 **Files and screenshots** | Paste, drop or choose images, PDFs and text or code files in the chat: Atlas looks at them when it answers. Join them to a task, and Claude Code or Codex gets them too. |
+| 🖥️ **Website and Windows app** | The same Atlas in your browser or in its own window. The app stays near the clock while agents work, and tells you when one needs you or has finished. |
 | 📄 **Versioned documents** | PRD, architecture, data model, API, security, tests, deployment. Comment on a passage and compare versions. An approved version cannot change. |
 | 🗂️ **Kanban and plan** | The Kanban opens first: cards move by themselves as the work advances. Milestones, epics and tasks with dependencies and acceptance criteria. |
 | 🤖 **Several agents** | Claude Code and Codex, each task in its own Git branch and working copy. Live logs, stop, relaunch, pause. |
@@ -130,6 +132,22 @@ Open **http://127.0.0.1:4600**, create a project and start in its **Chat** page.
 
 **After an update**, stop Atlas, run `git pull`, then the same three `npm` commands. Atlas keeps a copy of its database next to it (`atlas.sqlite.before-…`) before changing it.
 
+### Windows app
+
+The app is a window on the same Atlas: same projects, same data, and the website stays available. Build its installer from the project's folder:
+
+```bash
+npm install
+npm run desktop
+```
+
+The installer is in `desktop/out/app/dist` (about 190 MB). It needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately.
+
+- **One Atlas at a time.** The app starts Atlas, or joins the one you started from a terminal. If that one closes, the app starts its own a few seconds later.
+- **Closing the window** leaves Atlas near the clock, and agents continue. « Quitter », in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
+- **In « Réglages »**, choose the alerts, and whether Atlas opens with Windows (off at first).
+- **To update**, build the installer again and run it. **Removing the app** keeps your data.
+
 <details>
 <summary><b>Configuration</b></summary>
 
@@ -138,19 +156,19 @@ Most settings are in the app (« Réglages »). These environment variables are 
 | Variable | Default |
 |---|---|
 | `ATLAS_API_PORT` | `4610` (also needed when building the web app) |
-| `ATLAS_DB_PATH` | `data/atlas.sqlite` |
+| `ATLAS_DB_PATH` | `%LOCALAPPDATA%\Atlas\data\atlas.sqlite` |
 | `ATLAS_CLAUDE_PATH` | `~/.local/bin/claude.exe`, else `claude` from the path |
 | `ATLAS_CODEX_PATH` | the global npm install, else `codex` from the path |
 | `ATLAS_WORKTREES_PATH` | `%LOCALAPPDATA%\Atlas\worktrees`; the settings win |
 
-Data is stored in `data/atlas.sqlite`. To back it up, stop Atlas and copy the `data` folder.
+Data is stored in `%LOCALAPPDATA%\Atlas\data`, outside the program's folder. To back it up, stop Atlas and copy that folder. Older versions kept it in `data`, beside the program: the first start copies it to the new place and leaves the old folder as it was. For data in another folder, stop Atlas and run `node tools/move-data.mjs <that folder>`.
 
 </details>
 
 ## Safety and limits
 
 What Atlas itself does (the warning below gives the exception):
-- **It leaves your main branch alone.** Each task has its own branch (`atlas/t-12-…`) and working copy. Checked work is gathered on a local branch, `atlas/ensemble`. Atlas never pushes and never merges into your branch.
+- **It leaves your main branch alone.** Each task has its own branch (`atlas/t-12-…`) and working copy. Checked work is gathered on a local branch, `atlas/ensemble`. Your branch changes only when you press « Fusionner » and confirm. A pull request sends a separate branch to GitHub, also after you confirm; Atlas never pushes your own branch, and agents can neither merge nor push.
 - **It waits for your approval.** Typing "ok" approves nothing, and the model's replies cannot approve, launch or accept anything.
 - **The servers listen on this PC only**, and refuse requests coming from other websites.
 
@@ -181,9 +199,23 @@ A command allowed for good can be withdrawn in the project's settings.
 </details>
 
 <details>
+<summary><b>Files in the chat and in tasks</b></summary>
+
+Images (PNG, JPG, WebP), PDFs, and text or code files: 10 a message or a task, 5 MB each. Atlas recognises a file from its content, not from its name.
+
+Atlas sees the files of your message, and still sees those of your last three messages. Older ones are only named, so they are not sent again each time: join the file again if you need it. Of very long texts, Atlas reads the beginning and the end, and says so.
+
+« Joindre à une tâche », under a file, gives it to the agent of that task. The agent finds it in `.atlas-files`, a folder Git ignores that Atlas removes after each run. Claude Code and Codex see images directly; Codex receives a PDF as a file only.
+
+Atlas warns you when a text seems to hold a password or a key. It cannot read what is inside an image or a PDF. A file that was sent stays in the conversation, in Atlas's data and in its backups.
+
+</details>
+
+<details>
 <summary><b>Reviews and checks</b></summary>
 
-- **Accept**: the task is done. If something is missing (a failed check, a criterion not met), Atlas asks why and keeps the reason. It then shows the `git merge` command to run.
+- **Accept**: the task is done. If something is missing (a failed check, a criterion not met), Atlas asks why and keeps the reason. The work then waits in « Travail accepté, à intégrer », in the chat and on the project's Git page.
+- **Merge or pull request**: the card lists the tasks, the changed files and the checks. Work that is not accepted, whose check failed, or that contradicts other work is left out, with the reason. Atlas refuses if your folder has unsaved changes. A merge can be undone while nothing was added after it and it was not sent anywhere. For a pull request, GitHub's page opens already filled in and you create it there; Atlas uses the GitHub sign-in that Git already has on your PC, and stores no password.
 - **Ask for corrections**: the next attempt continues in the same copy and receives your feedback.
 - **Refuse**: the working copy is removed, its branch stays, and the next attempt starts again. Atlas lists the later tasks built on the refused work.
 
@@ -202,11 +234,11 @@ A command allowed for good can be withdrawn in the project's settings.
 <details>
 <summary><b>Backup, restore and export</b></summary>
 
-**Backups** are in `data/backups`, on this PC only. Atlas makes one a day while it is open and keeps the last 7; those you ask for are never removed. A backup holds everything in Atlas: conversations, documents, tasks, skills, settings. It is not encrypted, and it does not hold your code, which is in each project's Git folder.
+**Backups** are in `%LOCALAPPDATA%\Atlas\data\backups`, on this PC only. Atlas makes one a day while it is open and keeps the last 7; those you ask for are never removed. A backup holds everything in Atlas: conversations, files, documents, tasks, skills, settings. It is not encrypted, and it does not hold your code, which is in each project's Git folder.
 
 **Restoring** checks the backup first, keeps a copy of the current data, then opens Atlas again with agents paused. Branches and commits are not changed: if Git is ahead of the restored data, Atlas continues beside the newer work. Stop the agents before you restore.
 
-**An export**, from a project's settings, writes its documents, decisions, tasks, reviews, conversations and history to `data/exports`. What looks like a key, or follows words such as "password:", is masked; read the files again before you share them. An export is meant to be read, not to be restored.
+**An export**, from a project's settings, writes its documents, decisions, tasks, reviews, conversations and history to `exports`, beside the backups. Files are only named there. What looks like a key, or follows words such as "password:", is masked; read the files again before you share them. An export is meant to be read, not to be restored.
 
 </details>
 
@@ -214,7 +246,7 @@ A command allowed for good can be withdrawn in the project's settings.
 
 ```mermaid
 flowchart TB
-    U([Browser]) <--> W[Web app<br/>Next.js, port 4600]
+    U([Browser or Windows app]) <--> W[Web app<br/>Next.js, port 4600]
     W <-->|REST and live events| P[API<br/>NestJS, port 4610]
     P <--> DB[(SQLite)]
     P -->|starts, watches, stops| CC[Claude Code]
@@ -229,6 +261,7 @@ flowchart TB
 | `apps/web` | Interface: Next.js, React, Tailwind CSS, [BoardUI](https://www.boardui.com), ReUI |
 | `apps/api` | NestJS API, agents, checks, Git, SQL migrations (never edit an applied migration; add a new one) |
 | `packages/shared` | Types and validation (Zod) used by both |
+| `desktop` | The Windows app (Electron): window, icon near the clock, alerts, installer |
 | `tools` | Simulated agents and end-to-end tests |
 | `docs` | [Decisions](docs/decisions.md), [acceptance](docs/acceptance.md), [risks](docs/phase-0/risk-register.md), [agent capabilities](docs/phase-0/capability-matrix.md) |
 
@@ -243,8 +276,9 @@ flowchart TB
 | `npm run smoke` | Goes through the built app in Chrome with a throwaway database. Uses ports 4650 and 4660, so Atlas can stay open. `ATLAS_SMOKE_BROWSER=msedge` uses Edge |
 | `npm run smoke:agents` | One small real task with Claude Code and Codex. Uses a little of your subscriptions; run it after updating either tool |
 | `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription). With `-- all`: the whole project with both agents, a conflict made on purpose, then reviews and merge |
+| `npm run desktop` | The installer of the Windows app. With `-- --test`: a trial version with its own name, ports and data. Then `node desktop/test/app.mjs` drives it, and `node desktop/test/install.mjs` really installs, updates and removes it |
 
-On 30 December 2026: 355 automated tests and 241 browser checks passed.
+On 31 December 2026: 390 automated tests, 265 browser checks and 37 checks of the Windows app passed.
 
 ## Contributing
 
@@ -263,6 +297,8 @@ If you like Atlas, a star helps other people find it.
 - [x] Whole project led from the chat, with command approval
 - [x] Hardening: crash and protection tests, backup, restore and export
 - [x] Skills for the agents, conversations inside each project, Kanban first
+- [x] Merge or pull request from Atlas, files and screenshots in the chat
+- [x] Windows app
 - [ ] Antigravity CLI as a third agent
 
 ## License

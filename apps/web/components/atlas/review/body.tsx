@@ -81,7 +81,7 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
                 `Sa branche contient aussi ${s.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail : tu intégreras tout ensuite, en une fois.`
               ) : (
                 <>
-                  Atlas ne fusionne rien. Lance toi-même dans ton dossier principal : <code className="break-all font-mono text-body-2-regular">git merge {s.branch}</code>. D’ici là, les tâches qui en dépendent te demanderont confirmation avant de partir sans ce travail.
+                  Fusionne-le ou envoie-le sur GitHub depuis la conversation ou la <Link href={`/projects/${project.id}/git`} className={TEXT_LINK}>page Git du projet</Link>. D’ici là, les tâches qui en dépendent te demanderont confirmation avant de partir sans ce travail.
                 </>
               )}
             </p>

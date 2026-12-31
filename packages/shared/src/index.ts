@@ -196,6 +196,9 @@ export const AUDIT_ACTIONS = [
   'autopilot.off',
   'work.combined',
   'work.removed',
+  'work.merged',
+  'work.unmerged',
+  'work.sent',
   'check.started',
   'check.ended',
   'review.recorded',
@@ -245,6 +248,9 @@ export const ACTIONS: Record<AuditAction, string> = {
   'command.withdrawn': 'Autorisation retirée',
   'work.combined': 'Travail réuni aux autres',
   'work.removed': 'Travail retiré de l’ensemble',
+  'work.merged': 'Travail fusionné dans ta branche',
+  'work.unmerged': 'Fusion annulée',
+  'work.sent': 'Travail envoyé sur GitHub',
   'settings.updated': 'Réglages modifiés',
   'data.saved': 'Données sauvegardées',
   'data.restored': 'Données restaurées',
@@ -317,7 +323,7 @@ export type RunStatus = 'Queued' | 'Running' | 'Completed' | 'Failed' | 'Cancell
 export const isActive = (status: RunStatus) => status === 'Queued' || status === 'Running';
 
 export interface Source {
-  origin: 'document' | 'skill';
+  origin: 'document' | 'skill' | 'file';
   label: string;
   /** SHA-256 of the whole source when it was read. */
   checksum: string;
@@ -355,6 +361,17 @@ export interface Conversation {
   createdAt: string;
   updatedAt: string;
 }
+/** A file the owner shows to Atlas or to the agents. */
+export interface Attachment {
+  id: string;
+  name: string;
+  type: 'image/png' | 'image/jpeg' | 'image/webp' | 'application/pdf' | 'text/plain';
+  size: number;
+  /** A text that seems to hold a password or a key. */
+  secret: boolean;
+}
+export const MAX_FILES = 10;
+export const MAX_FILE_BYTES = 5 * 1024 * 1024;
 export interface Message {
   id: number;
   role: 'owner' | 'atlas';
@@ -362,6 +379,7 @@ export interface Message {
   createdAt: string;
   /** What Atlas offers to write next. */
   suggestedDocument: DocumentType | 'plan' | null;
+  files: Attachment[];
   /** The run that wrote this message; null for the owner's messages. */
   run: Run | null;
 }
@@ -380,7 +398,14 @@ export interface MessageHit {
   /** Plain text; matches are between \u0001 and \u0002. */
   snippet: string;
 }
-export const sendMessageSchema = z.strictObject({ content: z.string().trim().min(1, 'Écris un message.').max(20_000, 'Message trop long (20 000 caractères au maximum).') });
+export const sendMessageSchema = z
+  .strictObject({
+    content: z.string().trim().max(20_000, 'Message trop long (20 000 caractères au maximum).').default(''),
+    files: z.array(z.uuid()).max(MAX_FILES, `${MAX_FILES} fichiers au maximum par message.`).default([]),
+  })
+  .refine((m) => m.content || m.files.length, { path: ['content'], message: 'Écris un message.' });
+export const fileNameSchema = z.object({ name: z.string().trim().min(1, 'Donne un nom au fichier.').max(1000) });
+export const attachFilesSchema = z.strictObject({ files: z.array(z.uuid()).min(1).max(MAX_FILES), tasks: z.array(z.uuid()).min(1, 'Choisis au moins une tâche.').max(500) });
 export const renameSchema = z.strictObject({ title: z.string().trim().min(1, 'Donne un titre.').max(120) });
 /** Ways of working that the owner gives to the coding agents, in every project. */
 export const SKILL_SOURCES = ['pc', 'github', 'own'] as const;
@@ -1188,6 +1213,8 @@ export interface Attention {
   reason: string;
   advice: string;
   since: string;
+  /** The page where the owner can act. */
+  path: string;
 }
 
 /** What a figure is made of: opens the task, the attempt or the operation it comes from. */
@@ -1242,3 +1269,30 @@ export interface ApiError {
   /** Field name to message, for forms. */
   fields?: Record<string, string>;
 }
+
+/** Accepted work that is not in the owner's branch yet, and what can be done with it. */
+export interface Integration {
+  /** The owner's branch; null when none is checked out. */
+  branch: string | null;
+  /** Both go back with a request: Atlas refuses when something moved since the page was shown. */
+  base: string | null;
+  seal: string;
+  tasks: { id: string; number: number; title: string; checks: { name: string; status: CheckStatus | null }[] }[];
+  /** Accepted, but it cannot go now. */
+  aside: { number: number; title: string; reason: string }[];
+  /** Finished, and not read by the owner yet. */
+  waiting: number[];
+  files: ChangedFile[];
+  /** The project's checks passed on exactly these files, all pieces together. */
+  verified: boolean;
+  /** Why it cannot be merged on this PC now. */
+  blocker: string | null;
+  /** Null when the project is not on GitHub. */
+  github: { repository: string; target: string; /** Commits of the owner's branch that GitHub does not have; null when unknown. */ ahead: number | null } | null;
+  /** The last merge, while it can still be taken back. */
+  undo: { id: string; branch: string; tasks: number[]; at: string; blocker: string | null } | null;
+  /** The last branch sent to GitHub whose work is not in the owner's branch. */
+  sent: { branch: string; url: string; at: string; /** False when more work was accepted since. */ current: boolean } | null;
+}
+export const integrateSchema = z.strictObject({ base: z.string().regex(/^[0-9a-f]{40,64}$/), seal: z.string().max(100) });
+export const undoSchema = z.strictObject({ id: z.uuid() });

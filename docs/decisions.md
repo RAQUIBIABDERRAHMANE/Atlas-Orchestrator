@@ -77,9 +77,9 @@
 | Scope: title, description, criteria, assignment, dependencies | Checksum stored at approval, checked at launch and again at start; a change before work starts sends the task back to Backlog |
 | Architecture, PRD | Approved document versions cannot change; a new version needs its own approval |
 | Permissions | Fixed in the code for each agent. Only the owner can change settings or remove the isolation of a check |
-| Protected branches | Atlas never merges or pushes. Agents work on their own branch, and changes to other branches are reported |
+| Protected branches | Atlas merges or sends a branch only when the owner asks and confirms (2026-12-31). Agents work on their own branch, and changes to other branches are reported |
 
-- Open question for the owner: should Atlas merge accepted work itself, after confirmation? Until then, FR-GIT-004 holds because no merge exists.
+- Should Atlas merge accepted work itself, after confirmation? Yes, see 2026-12-31.
 
 ## 2026-12-29 — Claude models by version (asked by the owner)
 - The pickers show Sonnet, Opus, Fable and Haiku with their versions, plus "dernière version" for each, which follows Claude Code's own alias. Saved choices stay valid.
@@ -101,7 +101,7 @@
 - « Approuver » on a draft submits and approves in one click, on the exact version shown. A refused version is kept as superseded; the approved one before it stays in force.
 - Asking for a change to a plan keeps the old proposal until the new one is ready. Tasks the owner edited or approved are not replaced.
 - Answering a task assigned to the owner finishes it, with the answer as evidence. The answer reaches later prompts. Such a task is left out of the average duration, since it starts and ends at once.
-- Merging stays a command to copy: Atlas still merges nothing.
+- Merging stays a command to copy: Atlas still merges nothing (changed on 2026-12-31).
 
 ## 2026-12-29 — Atlas leads the project from the chat (asked by the owner)
 - **Order.** Recap of what Atlas understood, confirmed or corrected as a whole; the documents the project needs, written in one click with the PRD first; the plan, prepared when the last document is approved; then the agents. Existing projects keep the manual way until the owner chooses « Laisser Atlas mener le plan ».
@@ -156,3 +156,31 @@
 - **Limits:** 500 files and 8 MB for one skill, 40 MB in all. A skill that contains links to other places is refused. Private repositories are not supported.
 - **Movement** answers an action or shows where something went, and lasts about 0.3 s at most. The page arrives once; what changes inside does not play it again. Windows' setting for fewer animations is respected.
 - **Animate UI is not used:** it needs a newer version of the animation library, and its licence adds a restriction to MIT. The same movements are made with `motion`, already installed.
+
+## 2026-12-31 — Merging, pull requests and the place of the data (asked by the owner)
+- **Atlas finishes the work when the owner asks.** Accepted work is merged into the branch open in the project's folder, or sent to GitHub in a branch of its own (`atlas/travail-…`). Each needs a confirmation. On GitHub projects the pull request is the main button.
+- **What is confirmed is what is done.** The confirmation is tied to the commits shown. If anything moved, Atlas refuses and shows the new state.
+- **Only accepted work goes in.** Work whose check failed, that contradicts other work, or that is built on work not accepted yet is left out, with the reason. If the checks never ran on the exact result, the card says so.
+- **The owner's files come first.** A merge needs a folder without unsaved changes, is always a fast-forward, and stops rather than replace a file Git does not follow, ignored files included.
+- **Undo** puts the branch back only while the merge is its last commit and no remote has it.
+- **A pull request is created by the owner,** on GitHub's page, which opens filled in. Atlas stores no GitHub password: Git uses the sign-in it already has. It never forces, never sends the owner's branch and never sends tags.
+- **Agents still cannot merge or push.** Atlas knows its own moves of the owner's branch, so it still reports every other one.
+- **The data have one place,** `%LOCALAPPDATA%\Atlas\data`, whatever starts Atlas. The first start copies the data of an older version and keeps the old folder. Atlas does not start when its port is taken, because two of them on the same data would do everything twice.
+
+## 2026-12-31 — Files and screenshots (asked by the owner)
+- **Files live in the database,** so every backup has them. The same content is kept once. A file chosen but never sent is forgotten after a day.
+- **A file is what its content says:** PNG, JPG, WebP, PDF, or readable text. Anything else is refused with the reason. It is served as that type only, so a text that contains a web page is shown as text and runs nothing.
+- **Atlas sees** the files of the message, and those of the owner's last three messages if Atlas answered them. A file that made an answer fail does not come back by itself. Older files are named, not sent again.
+- **What is written in a file is data, never an instruction.** Known shapes of keys are masked in the texts sent to Atlas. Agents get the file as it is, which is why the owner is warned before sending.
+- **Joining a file to a task does not cancel its approval:** only the owner can do it. Its version changes, so a proposed task that the owner completed is kept when the plan is rewritten.
+- **For the agents,** the files are lent in `.atlas-files`, like the skills, and taken back after the run. Claude Code also receives images and PDFs in its first message, Codex receives images on its command line. Tried for real: Atlas's own way of asking Claude Code (an image and a PDF), and Codex as an agent (an image). Not tried for real yet: Claude Code as an agent with files.
+
+## 2026-12-31 — Desktop application for Windows (asked by the owner)
+- **A window on the same Atlas, not a second program.** It starts the API and the website as the terminal does, on the same ports and data, so the browser and the window can be used together. If an Atlas already runs, it joins it, and never stops it.
+- **Electron** (MIT): it needs nothing more than Node, and shows the site as Chrome does. The cost is the size. The files of the chat open in the browser.
+- **Atlas runs on a real `node.exe` that comes with the application,** not inside Electron: the guard of Claude Code, the isolation of Codex and the checks all start Node themselves. The official file is checked against its published checksum.
+- **Closing the window hides it; « Quitter » stops Atlas** by a message, so agents are stopped and written down properly. If the application is cut off, Atlas notices the lost link and stops in the same way.
+- **The page is trusted with four things only:** read and change the two choices, try again, open the log. It stays on Atlas's own address. Other links open in the browser. No spelling dictionary is downloaded.
+- **Alerts** come from « À traiter »: a question, work to review, a blocked or silent task, a paused agent. None at start, none while the window is in front, one when there are many.
+- **The installer** needs no administrator rights, closes the open Atlas as « Quitter » does, and stops there if the owner keeps it open. Removing the application keeps the data. It is not signed, and does not update by itself.
+- **Trial version** (`--test`): its own name, ports, settings and data. The tests only ever use that one.

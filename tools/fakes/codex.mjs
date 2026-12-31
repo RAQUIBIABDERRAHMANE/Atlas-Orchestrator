@@ -1,6 +1,6 @@
 // Stands in for Codex in tests: same commands and events, no quota.
 import { spawnSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { statSync, writeFileSync } from 'node:fs';
 import { act } from './agent.mjs';
 const flags = process.argv.slice(2);
 if (flags[0] === '--version') {
@@ -33,6 +33,8 @@ const fail = (message) => {
   process.exitCode = 1;
 };
 await act(prompt, {
+  // The real one stops when an image is missing.
+  seen: flags.filter((f) => f.startsWith('--image=')).map((f) => `${f.slice(8)} ${statSync(f.slice(8)).size}`),
   unsafe: () => item('item.completed', { type: 'mcp_tool_call' }) ?? new Promise((r) => setTimeout(r, 30_000)),
   message: (text) => item('item.completed', { type: 'agent_message', text }),
   command: (command) => item('item.started', { type: 'command_execution', command: (last = command), status: 'in_progress' }),

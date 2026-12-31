@@ -1,0 +1,15 @@
+{
+  "name": "atlas-desktop",
+  "private": true,
+  "type": "module",
+  "description": "Atlas for Windows: a window, an icon near the clock and alerts, around the same Atlas as the website",
+  "scripts": {
+    "build": "node build.mjs",
+    "build:test": "node build.mjs --test",
+    "test": "node test/app.mjs"
+  },
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}

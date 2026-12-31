@@ -126,14 +126,27 @@ export async function pilotChecks({ page, base, repo: other, check, shot }) {
     return text;
   };
   const first = await accept(last);
-  check('pilot: accepted work built on unread work says so', first.includes(`contient aussi T-${base0.number}`) && !first.includes('git merge'));
+  check('pilot: accepted work built on unread work says so', first.includes(`contient aussi T-${base0.number}`) && !first.includes('Fusionne-le'));
   await accept(base0);
   const merge = card('Travail accepté, à intégrer');
-  check('pilot: one command merges everything', (await visible(merge.getByText('git merge atlas/ensemble', { exact: true }))) && (await merge.getByText(/^git merge /).count()) === 1);
-  await shot('pilot-merge');
-  git('merge', '-q', '--no-edit', 'atlas/ensemble');
+  check('pilot: one button takes everything', (await visible(merge.getByRole('list', { name: 'Travail prêt' }))) && (await merge.getByRole('list', { name: 'Travail prêt' }).getByRole('listitem').count()) === 2);
+  // On GitHub, the request comes first. Nothing is sent here.
+  git('remote', 'add', 'origin', 'https://github.com/exemple/demo.git');
   await page.evaluate(() => dispatchEvent(new Event('focus')));
-  check('pilot: merged work leaves', await gone(merge));
+  const alert = page.getByRole('alertdialog');
+  await button(merge, 'Ouvrir une demande sur GitHub').click();
+  check('pilot: it says where the work would go before sending it', await visible(alert.getByText(/exemple\/demo/)));
+  await shot('pilot-pull');
+  await button(alert, 'Annuler').click();
+  await shot('pilot-merge');
+  git('remote', 'remove', 'origin');
+  await button(merge, 'Fusionner dans main').click();
+  await button(alert, 'Fusionner').click();
+  check('pilot: a card that is out of date merges nothing', (await visible(page.getByText(/Quelque chose a changé depuis l’affichage/))) && git('rev-parse', 'main') === main);
+  await gone(button(merge, 'Ouvrir une demande sur GitHub'));
+  await button(merge, 'Fusionner dans main').click();
+  await button(alert, 'Fusionner').click();
+  check('pilot: accepted work is merged', (await visible(card('Travail intégré'))) && git('rev-parse', 'main') !== main && git('status', '--porcelain') === '');
   check(`pilot: no other page was needed (${[...visited].join(' ')})`, [...visited].every((p) => p === chat));
   page.off('framenavigated', track);
 
