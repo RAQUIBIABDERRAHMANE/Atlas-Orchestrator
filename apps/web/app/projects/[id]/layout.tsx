@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { type ReactNode, useMemo } from 'react';
 import { Glide } from '@/components/atlas/glide';
+import { MoreMenu } from '@/components/atlas/more-menu';
 import { ProjectContext } from '@/components/atlas/project-context';
 import { Loaded, StatusChip } from '@/components/atlas/ui';
 import { Breadcrumb, BreadcrumbItem } from '@/components/base/breadcrumb/breadcrumb';
@@ -12,7 +13,10 @@ import { useApi } from '@/lib/api';
 import { useLive } from '@/lib/live';
 import { cx } from '@/utils/cx';
 
-const TABS = [{ slug: '', label: 'Vue d’ensemble' }, { slug: 'chat', label: 'Chat' }, { slug: 'tasks', label: 'Tâches' }, { slug: 'documents', label: 'Documents' }, { slug: 'milestones', label: 'Jalons' }, { slug: 'agents', label: 'Agents' }, { slug: 'executions', label: 'Exécutions' }, { slug: 'git', label: 'Git' }, { slug: 'metrics', label: 'Mesures' }, { slug: 'settings', label: 'Réglages' }];
+/** The pages of every day. */
+const TABS = [{ slug: '', label: 'Vue d’ensemble' }, { slug: 'chat', label: 'Chat' }, { slug: 'tasks', label: 'Tâches' }, { slug: 'documents', label: 'Documents' }, { slug: 'git', label: 'Git' }];
+/** The others, under « Plus ». The open one shows as a tab too. */
+const MORE = [{ slug: 'milestones', label: 'Jalons' }, { slug: 'agents', label: 'Agents' }, { slug: 'executions', label: 'Exécutions' }, { slug: 'metrics', label: 'Mesures' }, { slug: 'settings', label: 'Réglages' }];
 
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const { id } = useParams<{ id: string }>();
@@ -20,6 +24,8 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
   const { data: project, error, reload, setData } = useApi<Project>(`/projects/${encodeURIComponent(id)}`);
   useLive(reload);
   const context = useMemo(() => project && { project, setProject: setData, reload }, [project, setData, reload]);
+  const hrefOf = (slug: string) => `/projects/${id}${slug && `/${slug}`}`;
+  const isOpen = (slug: string) => pathname === hrefOf(slug) || (slug !== '' && pathname.startsWith(`${hrefOf(slug)}/`));
   return (
     <Loaded data={context} error={error} reload={reload}>
       {(value) => (
@@ -34,9 +40,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
           </header>
           <motion.nav layoutScroll aria-label="Pages du projet" className="mb-6 overflow-x-auto border-b border-separator-border">
             <ul className="flex gap-1">
-              {TABS.map(({ slug, label }) => {
-                const href = `/projects/${id}${slug && `/${slug}`}`;
-                const active = pathname === href || (slug !== '' && pathname.startsWith(`${href}/`));
+              {[...TABS, ...MORE.filter(({ slug }) => isOpen(slug))].map(({ slug, label }) => {
+                const href = hrefOf(slug);
+                const active = isOpen(slug);
                 return (
                   <li key={slug}>
                     <Link
@@ -53,6 +59,9 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
                   </li>
                 );
               })}
+              <li>
+                <MoreMenu label="Plus" items={MORE.map(({ slug, label }) => ({ href: hrefOf(slug), label, current: isOpen(slug) }))} />
+              </li>
             </ul>
           </motion.nav>
           {children}

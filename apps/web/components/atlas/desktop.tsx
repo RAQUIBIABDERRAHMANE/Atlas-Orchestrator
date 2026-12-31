@@ -7,6 +7,8 @@ import { toast } from '@/components/base/toast/toast';
 interface Options {
   version: string;
   alerts: boolean;
+  /** Missing in the versions before the island. */
+  island?: boolean;
   startWithWindows: boolean;
 }
 /** Put there by the desktop application; a browser has none. */
@@ -28,6 +30,11 @@ export function DesktopPanel() {
         Fermer la fenêtre laisse Atlas près de l’horloge, et les agents continuent. « Quitter », dans le menu de son icône, arrête tout. Version {options.version}.
       </p>
       <div className="flex max-w-xl flex-col gap-4">
+        {options.island !== undefined && (
+          <Switch isSelected={options.island} onChange={(island) => change({ island })}>
+            Montrer l’île en haut de l’écran quand la fenêtre est fermée
+          </Switch>
+        )}
         <Switch isSelected={options.alerts} onChange={(alerts) => change({ alerts })}>
           M’alerter quand un agent m’attend ou a fini
         </Switch>

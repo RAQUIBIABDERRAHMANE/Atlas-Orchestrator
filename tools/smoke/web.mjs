@@ -104,6 +104,11 @@ run: try {
       console.log(`--- log ${i}\n${lines.filter((_, n) => near.has(n)).slice(-60).join('\n')}`);
     }
   };
+  /** A page of the project that is in the menu « Plus ». */
+  const more = async (name) => {
+    await page.getByRole('navigation', { name: 'Pages du projet' }).getByRole('button', { name: 'Plus' }).click();
+    await page.getByRole('menuitem', { name }).click();
+  };
   const see = (text) => page.getByText(text).first().waitFor().then(() => true, () => false);
 
   const tools = { page, base, repo, check, see, shot };
@@ -154,7 +159,7 @@ run: try {
   check('new project opens, repository detected', await see('Dépôt Git détecté'));
   await shot('project');
 
-  await page.getByRole('navigation', { name: 'Pages du projet' }).getByRole('link', { name: 'Réglages' }).click();
+  await more('Réglages');
   await page.getByRole('button', { name: /Statut/ }).click();
   await page.getByRole('option', { name: 'Actif', exact: true }).click();
   await page.getByRole('button', { name: 'Enregistrer' }).click();
@@ -208,7 +213,7 @@ run: try {
   await page.goto(`${base}/projects`);
   await page.getByRole('link', { name: /Projet de démonstration/ }).click();
   const tabs = page.getByRole('navigation', { name: 'Pages du projet' });
-  await tabs.getByRole('link', { name: 'Réglages' }).click();
+  await more('Réglages');
   await page.getByRole('button', { name: 'Enregistrer' }).click();
   await see('Projet enregistré');
   await tabs.getByRole('link', { name: 'Chat' }).click();
@@ -346,7 +351,7 @@ run: try {
   check('its history says why', await see('nouvelle approbation nécessaire'));
   await shot('task');
 
-  await tabs.getByRole('link', { name: 'Jalons' }).click();
+  await more('Jalons');
   await page.getByRole('button', { name: 'Modifier Version 1' }).click();
   await page.getByLabel('Date cible').fill('2020-01-31');
   await page.getByRole('button', { name: 'Enregistrer' }).click();

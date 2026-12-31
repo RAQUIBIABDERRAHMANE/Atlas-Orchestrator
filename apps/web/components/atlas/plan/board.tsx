@@ -11,7 +11,9 @@ import { cx } from '@/utils/cx';
 import { type Ahead, StatusSelect } from './move';
 import { TaskFacts } from './task-parts';
 
-const CARD = 'rounded-2xl border border-border-button-default bg-background-primary-default p-3';
+const CARD = 'rounded-2xl border border-border-button-default bg-background-primary-default p-3.5 shadow-raised';
+/** One color per step, the same as its label elsewhere. */
+const DOT: Record<TaskStatus, string> = { Backlog: 'bg-slate-400', Todo: 'bg-purple-500', Ready: 'bg-cyan-500', 'In Progress': 'bg-blue-500', Blocked: 'bg-rose-500', 'In Review': 'bg-amber-400', Testing: 'bg-orange-500', Done: 'bg-lime-500', Cancelled: 'bg-slate-300' };
 const idOf = (t: Task) => t.id;
 const ignore = () => {};
 
@@ -68,11 +70,12 @@ export function Board({ plan, projectId, readOnly, ahead, onMove }: { plan: Plan
       <motion.div layoutScroll className="overflow-x-auto pb-3">
         <KanbanBoard className="flex w-max items-stretch gap-3">
           {TASK_STATUSES.map((s) => (
-            <KanbanColumn key={s} value={s} role="group" aria-label={TASK_STATUS[s].label} className="w-68 rounded-3xl bg-background-secondary-default">
+            <KanbanColumn key={s} value={s} role="group" aria-label={TASK_STATUS[s].label} className={cx('rounded-3xl bg-background-secondary-default', columns[s].length ? 'w-72' : 'w-44')}>
               <Target status={s} ids={columns[s].map(idOf)}>
-              <h3 className="mb-3 flex justify-between px-1 text-body-medium">
-                {TASK_STATUS[s].label}
-                <span className="tabular-nums text-text-secondary">{columns[s].length}</span>
+              <h3 className="mb-3 flex items-center gap-2 px-1.5 pt-0.5 text-body-medium">
+                <span aria-hidden className={cx('size-2 rounded-full', DOT[s])} />
+                <span className="flex-1">{TASK_STATUS[s].label}</span>
+                <span className="text-caption-1-medium tabular-nums text-text-secondary">{columns[s].length}</span>
               </h3>
               <KanbanColumnContent value={s} className="min-h-24 flex-1">
                 {columns[s].map((t, i) => (

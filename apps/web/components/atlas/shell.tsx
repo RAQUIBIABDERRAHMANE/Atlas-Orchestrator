@@ -8,6 +8,7 @@ import { I18nProvider } from 'react-aria-components';
 import { applyThemeWithTransition, useThemeMode } from '@/components/application/theme/theme-toggle';
 import { Button } from '@/components/base/buttons/button';
 import { Glide } from '@/components/atlas/glide';
+import { Logo } from '@/components/atlas/logo';
 import { RuntimeStatus } from '@/components/atlas/runtime/pause';
 import { Toaster } from '@/components/base/toast/toast';
 import { connectLive } from '@/lib/live';
@@ -48,6 +49,14 @@ export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   useEffect(connectLive, []);
+  // The island of the Windows application is only itself, on nothing.
+  if (pathname === '/island') {
+    return (
+      <I18nProvider locale="fr-FR">
+        <MotionConfig reducedMotion="user">{children}</MotionConfig>
+      </I18nProvider>
+    );
+  }
   const under = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   // The board and the chat use the whole screen. Text stays in lines short enough to read.
   const wide = /^\/projects\/[^/]+\/(tasks|chat)$/.test(pathname);
@@ -58,9 +67,10 @@ export function Shell({ children }: { children: ReactNode }) {
         Aller au contenu
       </a>
       <div className="flex min-h-dvh flex-col lg:flex-row">
-        <motion.aside layoutRoot layoutScroll className="border-separator-border bg-background-secondary-default max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-e">
-          <div className="flex h-14 items-center justify-between ps-5 pe-3">
-            <Link href="/" className="rounded-md text-title-3-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+        <motion.aside layoutRoot layoutScroll className="flex flex-col border-separator-border max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-e">
+          <div className="flex h-16 shrink-0 items-center justify-between ps-4.5 pe-3">
+            <Link href="/" className="flex items-center gap-2.5 rounded-md text-title-3-semibold outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
+              <Logo className="size-7" />
               Atlas
             </Link>
             <div className="flex gap-1">
@@ -78,7 +88,7 @@ export function Shell({ children }: { children: ReactNode }) {
               />
             </div>
           </div>
-          <nav id="main-nav" aria-label="Navigation principale" className={cx('px-3 pb-4', !open && 'max-lg:hidden')}>
+          <nav id="main-nav" aria-label="Navigation principale" className={cx('flex flex-1 flex-col px-3 pb-4', !open && 'max-lg:hidden')}>
             <ul className="flex flex-col gap-0.5">
               {NAV.map(({ href, label, icon: Icon, also }) => {
                 const active = href === '/' ? pathname === '/' : under(href) || !!also?.some(under);
@@ -93,7 +103,7 @@ export function Shell({ children }: { children: ReactNode }) {
                         active ? 'text-text-primary' : 'text-text-secondary hover:bg-background-secondary-hover hover:text-text-primary',
                       )}
                     >
-                      {active && <Glide id="nav" className="inset-0 rounded-lg bg-background-primary-default shadow-xs" />}
+                      {active && <Glide id="nav" className="inset-0 rounded-lg bg-background-primary-default shadow-raised ring-1 ring-border-button-default" />}
                       <Icon className={cx('relative size-4.5 shrink-0 transition-colors duration-150', active ? 'text-accent-500' : 'text-foreground-icon-secondary')} />
                       <span className="relative flex-1">{label}</span>
                     </Link>
@@ -108,7 +118,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className={cx('mx-auto w-full', wide ? 'max-w-[110rem]' : 'max-w-5xl')}>{children}</div>
         </main>
       </div>
-      <Toaster closeLabel="Fermer la notification" />
+      <Toaster closeLabel="Fermer la notification" position="top-end" />
       </MotionConfig>
     </I18nProvider>
   );

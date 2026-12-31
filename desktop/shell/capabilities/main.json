@@ -1,0 +1,8 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "What the pages of Atlas may ask of the application. The second address is the one of the trial version.",
+  "windows": ["main"],
+  "remote": { "urls": ["http://127.0.0.1:4600/*", "http://127.0.0.1:4680/*"] },
+  "permissions": ["allow-options", "allow-change", "allow-retry", "allow-logs", "allow-shortcut", "allow-trial"]
+}

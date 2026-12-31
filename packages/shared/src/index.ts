@@ -1200,7 +1200,7 @@ export const reviewSchema = z
   .refine((r) => r.result === 'Approved' || r.feedback || r.criteria.some((c) => c.verdict === 'unmet' && c.note), { path: ['feedback'], message: 'Explique ce qui ne va pas : l’agent recevra ce texte.' });
 export type ReviewRequest = z.input<typeof reviewSchema>;
 
-export const ATTENTION_KINDS = ['command', 'review', 'blocked', 'silent', 'idle', 'held', 'prerequisite'] as const;
+export const ATTENTION_KINDS = ['command', 'question', 'approval', 'review', 'blocked', 'silent', 'idle', 'held', 'prerequisite'] as const;
 /** Something that waits for the owner, with a suggestion. Atlas acts on none of them by itself. */
 export interface Attention {
   kind: (typeof ATTENTION_KINDS)[number];
@@ -1215,6 +1215,8 @@ export interface Attention {
   since: string;
   /** The page where the owner can act. */
   path: string;
+  /** Atlas asks only one thing, and suggests answers: one click is enough. */
+  question?: { id: number; conversationId: string; options: string[] };
 }
 
 /** What a figure is made of: opens the task, the attempt or the operation it comes from. */

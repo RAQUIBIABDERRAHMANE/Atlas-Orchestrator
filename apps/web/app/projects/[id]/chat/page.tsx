@@ -1,6 +1,6 @@
 'use client';
 import { type Conversation, type ConversationDetail, isActive } from '@atlas/shared';
-import { RiSendPlane2Line, RiSparkling2Line } from '@remixicon/react';
+import { RiSendPlane2Line } from '@remixicon/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
 import { Arrivals, Arrive } from '@/components/atlas/arrive';
@@ -9,6 +9,7 @@ import { Desk, useDesk } from '@/components/atlas/desk/desk';
 import type { Talk } from '@/components/atlas/desk/questions';
 import { Drafts, MessageFiles, pasted, PickFiles, useDrafts, useDrop } from '@/components/atlas/files';
 import { ItemsPanel } from '@/components/atlas/items-panel';
+import { Logo } from '@/components/atlas/logo';
 import { Markdown } from '@/components/atlas/markdown';
 import { useProject } from '@/components/atlas/project-context';
 import { FormMessage } from '@/components/atlas/project-form';
@@ -49,7 +50,7 @@ function Composer({ projectId, disabled, onSend }: { projectId: string; disabled
     void send();
   };
   return (
-    <form onSubmit={send} className={cx('flex flex-col gap-1.5 rounded-2xl', dropping && 'outline-2 outline-offset-4 outline-dashed outline-border-focus-ring')}>
+    <form onSubmit={send} className={cx('flex flex-col gap-1.5 rounded-3xl border border-border-button-default bg-background-primary-default p-2.5 shadow-raised', dropping && 'outline-2 outline-offset-4 outline-dashed outline-border-focus-ring')}>
       <Drafts {...files} />
       <div className="flex items-end gap-2">
         <PickFiles label="Joindre des fichiers" iconOnly disabled={sending} onPick={files.add} />
@@ -69,14 +70,14 @@ function Composer({ projectId, disabled, onSend }: { projectId: string; disabled
           Envoyer
         </Button>
       </div>
-      <p className="text-caption-1-regular text-text-secondary max-sm:hidden">{dropping ? 'Lâche les fichiers pour les joindre.' : 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Colle ou glisse une image, un PDF ou un fichier de texte.'}</p>
+      <p className="px-1.5 text-caption-1-regular text-text-secondary max-sm:hidden">{dropping ? 'Lâche les fichiers pour les joindre.' : 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Colle ou glisse une image, un PDF ou un fichier de texte.'}</p>
       <FormMessage>{error}</FormMessage>
     </form>
   );
 }
 
 /** Stays in view, so that the owner can write while reading the cards. */
-const Dock = ({ children }: { children: ReactNode }) => <div className="sticky bottom-0 z-10 -mx-1 border-t border-separator-border bg-background-full px-1 pt-3 pb-4">{children}</div>;
+const Dock = ({ children }: { children: ReactNode }) => <div className="sticky bottom-0 z-10 -mx-1 bg-linear-to-t from-background-full from-80% to-transparent px-1 pt-6 pb-4">{children}</div>;
 
 function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: string | null; readOnly: boolean; desk: ReturnType<typeof useDesk>; onAnswer: () => void }) {
   const { project } = useProject();
@@ -118,9 +119,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
               <Arrive key={m.id} id={`m${m.id}`} className={cx(String(m.id) === found && 'rounded-2xl ring-2 ring-border-focus-ring ring-offset-8 ring-offset-background-full', m.role === 'owner' && 'flex flex-col items-end')}>
                 <p className="mb-1.5 flex items-center gap-2 text-caption-1-medium text-text-secondary">
                   {m.role === 'atlas' && (
-                    <span aria-hidden className="flex size-6 items-center justify-center rounded-full bg-background-secondary-default">
-                      <RiSparkling2Line className="size-3.5 text-accent-500" />
-                    </span>
+                    <Logo className="size-6" />
                   )}
                   <span>
                     {m.role === 'owner' ? 'Toi' : 'Atlas'} · <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
@@ -128,7 +127,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
                 </p>
                 {m.role === 'owner' ? (
                   <>
-                    {m.content && <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-ee-md bg-background-secondary-default px-4 py-3 text-body-regular">{m.content}</p>}
+                    {m.content && <p className="w-fit max-w-[85%] whitespace-pre-wrap break-words rounded-2xl rounded-ee-md bg-ink px-4 py-3 text-body-regular text-ink-text">{m.content}</p>}
                     <MessageFiles projectId={project.id} files={m.files} readOnly={readOnly} />
                   </>
                 ) : (

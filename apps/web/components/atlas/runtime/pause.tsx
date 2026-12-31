@@ -19,14 +19,16 @@ const useRuntime = () => {
   return runtime;
 };
 
-/** Always visible in the menu: is something running, is Atlas paused? */
+/** Atlas's capsule, always in the menu: is something running, is Atlas paused? On Windows, the same one floats above the screen. */
 export function RuntimeStatus({ onOpen }: { onOpen: () => void }) {
   const { data } = useRuntime();
-  if (!data || (!data.running && !data.queued && !data.globalPause)) return null;
+  if (!data) return null;
   const parts = [data.globalPause && 'En pause', data.running > 0 && `${data.running} agent${data.running > 1 ? 's' : ''} au travail`, data.queued > 0 && `${data.queued} en attente`].filter(Boolean);
+  const light = data.globalPause ? 'bg-amber-400' : data.running ? 'at-work bg-accent-400' : 'bg-ink-soft/60';
   return (
-    <Link href="/executions" onClick={onOpen} className="mt-4 block rounded-lg px-2.5 py-2 text-caption-1-medium text-text-secondary outline-none hover:bg-background-secondary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-      {parts.join(' · ')}
+    <Link href="/executions" onClick={onOpen} className="mt-4 flex items-center gap-2.5 rounded-full bg-ink px-4 py-2.5 text-caption-1-medium text-ink-text outline-none transition-colors duration-150 hover:bg-ink-raised focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background-full lg:mt-auto">
+      <span aria-hidden className={`size-2 shrink-0 rounded-full ${light}`} />
+      {parts.join(' · ') || 'Aucun agent actif'}
     </Link>
   );
 }

@@ -37,7 +37,7 @@ let current = open();
 await current;
 
 // Started by the desktop application: it says when to stop, and Atlas never outlives it.
-if (process.env.ATLAS_PARENT && process.send) {
+if (process.env.ATLAS_PARENT) {
   let leaving = false;
   const leave = () => {
     if (leaving) return;
@@ -47,7 +47,12 @@ if (process.env.ATLAS_PARENT && process.send) {
       process.exit(1);
     });
   };
-  process.on('message', (message) => message === 'stop' && leave());
-  process.on('disconnect', leave);
+  if (process.send) {
+    process.on('message', (message) => message === 'stop' && leave());
+    process.on('disconnect', leave);
+  } else {
+    // A word on its input, or the end of it: the application is gone.
+    process.stdin.on('data', leave).on('end', leave).on('error', leave);
+  }
 }
 console.log(`Atlas API: http://127.0.0.1:${port} (database: ${databaseFile})`);

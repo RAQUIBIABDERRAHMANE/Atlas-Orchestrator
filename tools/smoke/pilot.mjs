@@ -29,6 +29,18 @@ export async function pilotChecks({ page, base, repo: other, check, shot }) {
   const message = page.getByRole('textbox', { name: 'Message à Atlas' });
   const thread = page.getByRole('list', { name: 'Messages' });
 
+  /** The page of the island, as the Windows application shows it. */
+  const island = async (size) => {
+    const p = await page.context().browser().newPage();
+    await p.addInitScript(() => {
+      window.asked = [];
+      window.__TAURI_INTERNALS__ = { invoke: async (name, args) => void window.asked.push([name, args]) };
+    });
+    await p.goto(`${base}/island`);
+    await visible(p.locator(`[data-island="${size}"]`));
+    return p;
+  };
+
   await page.goto(base + chat);
   page.on('framenavigated', track);
   await message.fill('RECAP de mon idée');
@@ -78,6 +90,12 @@ export async function pilotChecks({ page, base, repo: other, check, shot }) {
   await button(dialog, 'Enregistrer').click();
   await gone(dialog);
   await shot('pilot-plan');
+  const waiting = await island('item');
+  check('pilot: the island shows a question first, with its answers', await visible(button(waiting, 'Répondre autrement…')));
+  await waiting.waitForTimeout(1000);
+  await button(waiting, 'Plus tard').click();
+  check('pilot: the island shows the plan to approve', await visible(waiting.getByRole('region', { name: /Plan/ }).getByRole('button', { name: 'Ouvrir' })));
+  await waiting.close();
   await button(plan, 'Approuver et démarrer').click();
 
   const pilot = card('Atlas mène le projet');
@@ -165,7 +183,25 @@ export async function pilotChecks({ page, base, repo: other, check, shot }) {
   await page.setViewportSize(size);
   await page.evaluate(() => localStorage.setItem('boardui:theme', 'light'));
   await page.reload();
+  const isle = await island('command');
+  check('pilot: the island shows the whole command and its warning', (await visible(isle.getByText('npm install left-pad'))) && (await visible(isle.getByText(/Installe des bibliothèques/))));
+  check('pilot: it asks for a window of its size', await isle.evaluate(() => window.asked.some(([name, a]) => name === 'island_size' && a.width > 500 && a.height > 150)));
   await button(next, 'Toujours autoriser cette commande').click();
+  check('pilot: answered on the website, it goes away from the island', await gone(isle.locator('[data-island="command"]')));
+  // A question of Atlas, answered from the island.
+  const questions = async () => (await call('GET', '/attention')).filter((a) => a.kind === 'question');
+  const [asked] = await questions();
+  if (asked?.question.options.length) {
+    await isle.waitForTimeout(1000);
+    await button(isle, asked.question.options[1]).first().click();
+    let left = true;
+    for (let i = 0; i < 60 && left; i++) {
+      await isle.waitForTimeout(500);
+      left = (await questions()).some((a) => a.question.id === asked.question.id);
+    }
+    check('pilot: a question is answered from the island', !left);
+  }
+  await isle.close();
   check('pilot: allowed for good, it is not asked again', (await gone(next)) && (await visible(thread.getByText(/AUTORISE encore/))));
   await page.goto(`${base}/projects/${project.id}/settings`);
   const allowed = page.getByRole('list', { name: 'Commandes toujours autorisées' });

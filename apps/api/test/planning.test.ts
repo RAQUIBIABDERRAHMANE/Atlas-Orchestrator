@@ -1,6 +1,6 @@
 import { cpSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { ownerMoves, TASK_STATUSES, type Plan, type Task } from '@atlas/shared';
+import { type Attention, ownerMoves, TASK_STATUSES, type Plan, type Task } from '@atlas/shared';
 import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { Database } from '../src/database.js';
 import { definitionChecksum, findCycle } from '../src/planning.js';
@@ -43,6 +43,41 @@ async function project(app: App) {
 it('finds a cycle and names its nodes', () => {
   expect(findCycle(new Map([['a', ['b']], ['b', ['c']], ['c', ['b']]]))).toEqual(['b', 'c']);
   expect(findCycle(new Map([['a', ['b', 'c']], ['b', ['c']], ['c', []]]))).toBeNull();
+});
+
+it('says that Atlas has a question, a document or a plan that waits for the owner', async () => {
+  const app = await startApp();
+  const p = await project(app);
+  const waits = async () => (await app.call('GET', `/api/attention?projectId=${p.id}`)).body.map((a: Attention) => [a.kind, a.title, a.path]);
+  const chat = `/projects/${p.id}/chat`;
+  expect(await waits()).toEqual([]);
+
+  // One question, with the answers that Atlas suggests: they come with it.
+  const talk = (await p.post('conversations')).body.id as string;
+  await app.call('POST', `/api/conversations/${talk}/messages`, { content: 'On part sur SQLite' });
+  await app.until(`/api/conversations/${talk}`, (d) => d.run && !['Queued', 'Running'].includes(d.run.status));
+  const [question] = (await app.call('GET', '/api/attention')).body;
+  expect(question).toMatchObject({ kind: 'question', title: 'Atlas a une question', reason: 'Faut-il importer des recettes ?', projectName: 'Recettes', path: chat, question: { conversationId: talk, options: ['Oui, depuis un fichier', 'Non, pas maintenant'] } });
+  await app.call('PATCH', `/api/items/${question.question.id}`, { status: 'dismissed' });
+  const [decision] = (await app.call('GET', `/api/projects/${p.id}/items`)).body;
+  await app.call('PATCH', `/api/items/${decision.id}`, { status: 'confirmed' });
+  expect(await waits()).toEqual([]);
+
+  // What Atlas wrote waits; what the owner writes does not.
+  const prd = `/api/projects/${p.id}/documents/prd`;
+  await app.call('POST', `${prd}/draft`, {});
+  await app.until(prd, (d) => d.run && !['Queued', 'Running'].includes(d.run.status));
+  expect(await waits()).toEqual([['approval', 'PRD', chat]]);
+  await app.call('POST', `${prd}/versions/1/submit`, {});
+  await app.call('POST', `${prd}/versions/1/approve`, {});
+  expect(await waits()).toEqual([]);
+
+  await p.add('Écrite par le propriétaire');
+  expect(await waits()).toEqual([]);
+  const { tasks } = await p.propose();
+  expect(await waits()).toEqual([['approval', 'Plan de tâches', chat]]);
+  await p.approve(...tasks);
+  expect(await waits()).toEqual([]);
 });
 
 describe('tasks', () => {

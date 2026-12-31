@@ -10,10 +10,13 @@ import type { ApiFailure } from '@/lib/api';
 import { formatDate, REPOSITORY, STATUS } from '@/lib/labels';
 import { cx } from '@/utils/cx';
 
-export function PageHeader({ title, children }: { title: string; children?: ReactNode }) {
+export function PageHeader({ title, detail, children }: { title: string; detail?: ReactNode; children?: ReactNode }) {
   return (
     <header className="mb-6 flex flex-wrap items-center justify-between gap-3">
-      <h1 className="text-title-1-semibold">{title}</h1>
+      <div>
+        <h1 className="text-title-1-semibold">{title}</h1>
+        {detail && <p className="mt-1 text-body-regular tabular-nums text-text-secondary">{detail}</p>}
+      </div>
       {children}
     </header>
   );
@@ -21,7 +24,7 @@ export function PageHeader({ title, children }: { title: string; children?: Reac
 
 export function Panel({ title, action, children, className }: { title?: string; action?: ReactNode; children: ReactNode; className?: string }) {
   return (
-    <section data-surface="raised" className={cx('rounded-3xl border border-border-button-default bg-background-primary-default p-5', className)}>
+    <section data-surface="raised" className={cx('rounded-3xl border border-border-button-default bg-background-primary-default p-5 shadow-raised', className)}>
       {title && (
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-headline-semibold">{title}</h2>

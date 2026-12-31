@@ -72,7 +72,7 @@ export function cardsOf({ items, documents, plan, attention, executions, extras,
 
   const mine = plan.tasks.filter(isOwnerAnswer);
   for (const a of attention) {
-    if (a.kind === 'command') continue;
+    if (a.kind === 'command' || a.kind === 'question' || a.kind === 'approval') continue; // their own cards
     if (a.executionId && executions.some((e) => e.id === a.executionId)) continue; // its own card says it
     if (a.kind === 'review' && autopilot.conflicts.some((c) => c.taskId === a.taskId)) continue; // the conflict comes first
     const task = plan.tasks.find((t) => t.id === a.taskId) ?? null;

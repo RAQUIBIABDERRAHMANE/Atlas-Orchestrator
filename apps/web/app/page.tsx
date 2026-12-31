@@ -1,6 +1,5 @@
 'use client';
-import { type AuditPage, type ExecutionPage, type Overview, PROJECT_STATUSES } from '@atlas/shared';
-import Link from 'next/link';
+import type { AuditPage, ExecutionPage, Overview } from '@atlas/shared';
 import { Health, MilestoneSummary, ProjectProgress, useDashboard } from '@/components/atlas/dashboard';
 import { AttentionPanel } from '@/components/atlas/attention';
 import { EventList } from '@/components/atlas/activity';
@@ -8,7 +7,6 @@ import { ExecutionItems } from '@/components/atlas/runtime/list';
 import { Loaded, PageHeader, Panel } from '@/components/atlas/ui';
 import { ButtonLink } from '@/components/base/buttons/button';
 import { useApi } from '@/lib/api';
-import { STATUS } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 
 export default function Home() {
@@ -19,25 +17,13 @@ export default function Home() {
   useLive(working.reload);
   useLive(audit.reload);
   useLive(overview.reload);
+  const active = overview.data?.projectsByStatus.Active ?? 0;
+  const busy = working.data?.executions.filter((e) => e.status !== 'Queued').length ?? 0;
   return (
     <>
-      <PageHeader title="Accueil">
+      <PageHeader title="Accueil" detail={overview.data && working.data && [`${active} projet${active > 1 ? 's' : ''} en cours`, busy ? `${busy} agent${busy > 1 ? 's' : ''} au travail` : 'aucun agent au travail'].join(' · ')}>
         <ButtonLink href="/metrics" variant="secondary" size="small">Mesures</ButtonLink>
       </PageHeader>
-      {overview.data && (
-          <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-3xl border border-border-button-default bg-separator-border sm:grid-cols-4 lg:grid-cols-7">
-            {PROJECT_STATUSES.map((s) => (
-              <div key={s} className="flex flex-col-reverse bg-background-primary-default px-4 py-3 last:max-lg:col-span-2">
-                <dt className="text-caption-1-medium text-text-secondary">{STATUS[s].label}</dt>
-                <dd className="text-title-2-semibold tabular-nums">
-                  <Link href={`/projects?status=${s}`} className="rounded-sm outline-none hover:text-accent-500 focus-visible:ring-2 focus-visible:ring-border-focus-ring" aria-label={`${overview.data!.projectsByStatus[s]} projets : ${STATUS[s].label}`}>
-                    {overview.data!.projectsByStatus[s]}
-                  </Link>
-                </dd>
-              </div>
-            ))}
-          </dl>
-      )}
       <AttentionPanel className="mb-6" />
       {!!working.data?.executions.length && (
         <Panel title="Agents au travail" className="mb-6">

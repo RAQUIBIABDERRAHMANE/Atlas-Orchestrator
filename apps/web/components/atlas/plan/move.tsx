@@ -110,6 +110,7 @@ export function StatusSelect({ task, onMove, className }: { task: Task; onMove: 
       aria-label={`Statut de T-${task.number}`}
       size="sm"
       className={className}
+      triggerClassName="border-transparent bg-background-secondary-default shadow-none"
       selectedKey={task.status}
       onSelectionChange={(k) => k && k !== task.status && onMove(task, k as TaskStatus)}
     >

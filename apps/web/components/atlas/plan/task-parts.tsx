@@ -1,5 +1,6 @@
 import type { Plan, Task } from '@atlas/shared';
 import { RiErrorWarningLine } from '@remixicon/react';
+import { AgentName } from '@/components/atlas/agent-name';
 import { AGENT, RISK, SIZE } from '@/lib/labels';
 
 const nameOf = (plan: Plan, id: string) => `T-${plan.tasks.find((t) => t.id === id)?.number}`;
@@ -9,8 +10,10 @@ export function TaskFacts({ task, plan }: { task: Task; plan: Plan }) {
   const waits = task.dependsOn.filter((d) => plan.tasks.find((t) => t.id === d)?.status !== 'Done');
   return (
     <>
-      <p className="text-caption-1-regular text-text-secondary">
-        {[task.priority, task.agent && AGENT[task.agent], waits.length > 0 && `après ${waits.map((d) => nameOf(plan, d)).join(', ')}`].filter(Boolean).join(' · ')}
+      <p className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-caption-1-medium text-text-secondary">
+        {task.agent && <AgentName agent={task.agent} />}
+        <span className={task.priority === 'P0' ? 'text-text-primary' : undefined}>{task.priority}</span>
+        {waits.length > 0 && <span>{`après ${waits.map((d) => nameOf(plan, d)).join(', ')}`}</span>}
       </p>
       {task.status === 'Blocked' && <p className="mt-1 break-words text-caption-1-medium text-text-error-primary">Bloquée : {task.blockedReason}</p>}
       {task.issues.map((i) => (

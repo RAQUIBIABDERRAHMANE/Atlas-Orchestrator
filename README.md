@@ -141,11 +141,14 @@ npm install
 npm run desktop
 ```
 
-The installer is in `desktop/out/app/dist` (about 190 MB). It needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately.
+This also needs [Rust](https://rustup.rs) with Microsoft's C++ Build Tools. The first build takes a while.
+
+The installer is in `desktop/out/app` (about 33 MB). It needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately. To choose the folder, run it from a terminal with `/D=C:\your\folder` at the end.
 
 - **One Atlas at a time.** The app starts Atlas, or joins the one you started from a terminal. If that one closes, the app starts its own a few seconds later.
 - **Closing the window** leaves Atlas near the clock, and agents continue. « Quitter », in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
-- **In « Réglages »**, choose the alerts, and whether Atlas opens with Windows (off at first).
+- **The island.** While the window is closed, a small dark shape at the top of the screen shows how many agents work and what waits for you. It grows when an agent asks to run a command, or when Atlas has a question or a plan to approve, and you answer there. It never takes the keyboard, and hides under a full-screen app.
+- **In « Réglages »**, choose the island, the alerts, and whether Atlas opens with Windows (off at first).
 - **To update**, build the installer again and run it. **Removing the app** keeps your data.
 
 <details>
@@ -261,7 +264,7 @@ flowchart TB
 | `apps/web` | Interface: Next.js, React, Tailwind CSS, [BoardUI](https://www.boardui.com), ReUI |
 | `apps/api` | NestJS API, agents, checks, Git, SQL migrations (never edit an applied migration; add a new one) |
 | `packages/shared` | Types and validation (Zod) used by both |
-| `desktop` | The Windows app (Electron): window, icon near the clock, alerts, installer |
+| `desktop` | The Windows app, in Rust with [Tauri](https://tauri.app): window, icon near the clock, island, alerts, installer |
 | `tools` | Simulated agents and end-to-end tests |
 | `docs` | [Decisions](docs/decisions.md), [acceptance](docs/acceptance.md), [risks](docs/phase-0/risk-register.md), [agent capabilities](docs/phase-0/capability-matrix.md) |
 

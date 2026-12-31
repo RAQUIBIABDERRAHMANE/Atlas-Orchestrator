@@ -84,6 +84,8 @@ export const REVIEW_RESULT: Record<ReviewResult, { label: string; color: ChipCol
 export const VERDICT: Record<Verdict, string> = { unverified: 'Non vérifié', met: 'Rempli', unmet: 'Non rempli' };
 export const ATTENTION: Record<Attention['kind'], { label: string; color: ChipColor }> = {
   command: { label: 'Accord demandé', color: 'orange' },
+  question: { label: 'Question', color: 'orange' },
+  approval: { label: 'À approuver', color: 'yellow' },
   silent: { label: 'Silencieux', color: 'orange' },
   blocked: { label: 'Bloquée', color: 'rose' },
   review: { label: 'À relire', color: 'yellow' },

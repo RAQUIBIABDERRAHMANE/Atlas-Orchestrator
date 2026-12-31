@@ -177,10 +177,22 @@
 
 ## 2026-12-31 — Desktop application for Windows (asked by the owner)
 - **A window on the same Atlas, not a second program.** It starts the API and the website as the terminal does, on the same ports and data, so the browser and the window can be used together. If an Atlas already runs, it joins it, and never stops it.
-- **Electron** (MIT): it needs nothing more than Node, and shows the site as Chrome does. The cost is the size. The files of the chat open in the browser.
+- **Electron** (MIT), since replaced by the version in Rust below: it needs nothing more than Node, and shows the site as Chrome does. The cost is the size. The files of the chat open in the browser.
 - **Atlas runs on a real `node.exe` that comes with the application,** not inside Electron: the guard of Claude Code, the isolation of Codex and the checks all start Node themselves. The official file is checked against its published checksum.
 - **Closing the window hides it; « Quitter » stops Atlas** by a message, so agents are stopped and written down properly. If the application is cut off, Atlas notices the lost link and stops in the same way.
 - **The page is trusted with four things only:** read and change the two choices, try again, open the log. It stays on Atlas's own address. Other links open in the browser. No spelling dictionary is downloaded.
 - **Alerts** come from « À traiter »: a question, work to review, a blocked or silent task, a paused agent. None at start, none while the window is in front, one when there are many.
 - **The installer** needs no administrator rights, closes the open Atlas as « Quitter » does, and stops there if the owner keeps it open. Removing the application keeps the data. It is not signed, and does not update by itself.
 - **Trial version** (`--test`): its own name, ports, settings and data. The tests only ever use that one.
+
+## 2026-12-31 — The application in Rust, and the island (asked by the owner)
+- **Tauri** (MIT or Apache-2.0) in place of Electron. The engine stays in TypeScript: only the window, the icon, the alerts and the installer changed. The pages use the WebView2 of Windows, so the installer went from 190 to 33 MB. The memory and the speed of Atlas itself change little, because its engine is the same.
+- **The API and the website start together,** and the window waits for both.
+- **The engine stops through its standard input:** a line, or its end. So it also stops when the application is cut off.
+- **The island is a page of Atlas** (`/island`) in a window without borders. It can only change its own size and open a page. It shows when the window is closed and Atlas runs, never above a full-screen program, and never takes the keyboard.
+- **It opens by itself for what stops an agent or needs an answer:** a command, a question, a blocked or silent task, a plan or a document to approve. Finished work is said once, then becomes a number. Work is never accepted from the island: that needs reading.
+- **Its buttons wait a short moment** before they work, so that a click meant for something else approves nothing. Alerts of Windows stay quiet while the island is visible.
+- **Full screen is seen from the window in front,** not from the answer of Windows, which can stay true long after a film.
+- **Its own installer** (NSIS, zlib licence). The usual folder of Tauri would be `%LOCALAPPDATA%\Atlas`, where the data are: programs go to `%LOCALAPPDATA%\Programs\Atlas`, or where the version before was. Only files that the installer brought are ever deleted.
+- **The licences of the Rust parts** are in `LICENSES.txt`, beside the program.
+- **The test drives the real application** through the debugging port of WebView2, which only the trial version opens.
