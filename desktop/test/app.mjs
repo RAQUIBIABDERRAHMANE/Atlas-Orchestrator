@@ -59,6 +59,8 @@ const USER32 = `Add-Type -Name U -Namespace W -MemberDefinition '
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr w, int i);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, int[] r);
 [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr w, System.Text.StringBuilder t, int n);
 [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr w, uint m, IntPtr a, IntPtr b);';`;
@@ -70,6 +72,10 @@ $t = New-Object Text.StringBuilder 2000; [void][W.U]::GetWindowTextW([W.U]::GetD
 [void][W.U]::PostMessageW($w, 0x111, [IntPtr]${yes ? 6 : 7}, [IntPtr]::Zero)`);
 /** True when the island has the keyboard. */
 const typing = () => powershell(`${USER32} $w = [W.U]::FindWindowW([NullString]::Value, '${NAME} · île'); "$($w -ne 0) $([W.U]::GetForegroundWindow() -eq $w)"`) !== 'True False';
+/** The island rightly stays away then. */
+const covered = () =>
+  powershell(`${USER32} Add-Type -AssemblyName System.Windows.Forms; $w = [W.U]::GetForegroundWindow(); $r = New-Object int[] 4; [void][W.U]::GetWindowRect($w, $r)
+$s = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $r[0] -le 0 -and $r[1] -le 0 -and $r[2] -ge $s.Width -and $r[3] -ge $s.Height -and ([W.U]::GetWindowLongW($w, -16) -band 0xC00000) -ne 0xC00000`) === 'True';
 /** A black window over the whole screen, as a film: closes by itself. */
 const film = () =>
   spawn('powershell', ['-NoProfile', '-Command', `Add-Type -AssemblyName System.Windows.Forms
@@ -119,6 +125,7 @@ const shot = async (page, name, more) => shots && page.screenshot({ path: path.j
 const helpers = [];
 try {
   if (!existsSync(exe)) throw new Error('First: node build.mjs --test --no-installer');
+  if (covered()) throw new Error('A full-screen window is open: the island would stay hidden. Leave full screen, then start again.');
   if ((await answers(web)) || (await answers(api))) throw new Error('The ports of the trial version are in use.');
 
   // Another program on Atlas's address
