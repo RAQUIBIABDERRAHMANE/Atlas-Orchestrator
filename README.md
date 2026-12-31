@@ -76,6 +76,14 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 | 💾 **Backup, restore, export** | A copy of all the data once a day, or when you ask. Go back to any copy from the settings. Export a project as Markdown files that can be read without Atlas. |
 | 📊 **Metrics and journal** | Every figure shows its formula and its sources. Every action is in a journal that cannot be edited. |
 
+### Everything from one chat
+
+<div align="center">
+<img src="docs/images/chat.png" alt="The chat of a project: its conversations on the left, the messages and the cards to answer in the middle, the confirmed decisions on the right" width="860">
+</div>
+
+Each project keeps its own conversations. What needs you comes as a card under the messages: a question, a plan to approve, a command, work to review.
+
 ### Agents ask first
 
 <div align="center">
@@ -90,7 +98,15 @@ The card shows the command, the task, and a plain warning when it installs somet
 <img src="docs/images/review.png" alt="The review page shows the changed lines and two checks, one passed and one failed" width="780">
 </div>
 
-<sub>These two screens come from the automated tests, which use simulated agents and demo projects.</sub>
+### Teach your agents how you work
+
+<div align="center">
+<img src="docs/images/skills.png" alt="The skills page: three installed skills, from this PC, written by the owner and from GitHub, and a list of those found on this PC" width="860">
+</div>
+
+A skill is a set of instructions, such as how to review a page or write a commit. Install it once and both agents can use it in every project. It gives them no extra rights.
+
+<sub>The pictures show the real app with a demo project and simulated agents. The interface is in French.</sub>
 
 ## Quick start
 
