@@ -1,0 +1,21 @@
+# Pushing a tag such as v0.2.0 creates its GitHub release, from docs/releases/v0.2.0.md (first line: the title).
+name: Release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - shell: bash
+        run: |
+          gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/docs/releases/$TAG.md?ref=$TAG" > all.md
+          title=$(sed -n '1s/^# //p' all.md)
+          tail -n +3 all.md > notes.md
+          gh release create "$TAG" --repo "$REPO" --verify-tag --title "${title:-$TAG}" --notes-file notes.md
