@@ -562,6 +562,8 @@ export const ENGLISH: Record<string, string> = {
   "Ce projet n'est pas archivé.": 'This project is not archived.',
   "Ce projet n'existe pas.": 'This project does not exist.',
   'Ce projet a été modifié entre-temps. Recharge la page pour voir la dernière version.': 'This project was changed in the meantime. Reload the page to see the latest version.',
+  // apps/api/src/redact.ts
+  '[masqué]': '[hidden]',
   // apps/api/src/releases.ts
   'Cette version d’Atlas n’est publiée nulle part.': 'This version of Atlas is not published anywhere.',
   'La recherche de nouvelles versions est désactivée.': 'The search for new versions is turned off.',

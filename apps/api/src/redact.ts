@@ -1,4 +1,6 @@
-const mask = (text: string, patterns: RegExp[]) => patterns.reduce((t, pattern) => t.replace(pattern, '[masqué]'), text);
+import { tr } from '@atlas/shared';
+
+const mask = (text: string, patterns: RegExp[]) => patterns.reduce((t, pattern) => t.replace(pattern, tr('[masqué]')), text);
 
 const KEYS = [
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----/g,
@@ -19,4 +21,4 @@ export const redact = (text: string) => mask(text, [...KEYS, LABELLED]);
 /** Values Atlas itself received as secrets, whatever they look like. */
 const OWN = Object.entries(process.env).filter(([k, v]) => v && v.length >= 10 && /TOKEN|SECRET|PASSW|API_?KEY|PRIVATE_?KEY|CREDENTIAL/i.test(k)).map(([, v]) => v!);
 /** For agent output, which can print anything it finds. */
-export const redactLog = (text: string) => OWN.reduce((t, secret) => t.replaceAll(secret, '[masqué]'), redact(text));
+export const redactLog = (text: string) => OWN.reduce((t, secret) => t.replaceAll(secret, tr('[masqué]')), redact(text));
