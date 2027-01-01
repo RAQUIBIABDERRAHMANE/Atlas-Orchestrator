@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/images/banner.png" alt="Atlas: a Kanban board, a project overview and a review card" width="100%">
+<img src="docs/images/banner.png" alt="Atlas: a Kanban board, a project overview, and the island asking to allow a command" width="100%">
 
 # Atlas
 
@@ -148,6 +148,9 @@ The installer is in `desktop/out/app` (about 33 MB). It needs no administrator r
 - **One Atlas at a time.** The app starts Atlas, or joins the one you started from a terminal. If that one closes, the app starts its own a few seconds later.
 - **Closing the window** leaves Atlas near the clock, and agents continue. « Quitter », in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
 - **The island.** While the window is closed, a small dark shape at the top of the screen shows how many agents work and what waits for you. It grows when an agent asks to run a command, or when Atlas has a question or a plan to approve, and you answer there. It never takes the keyboard, and hides under a full-screen app.
+
+  <img src="docs/images/island.png" alt="The island asks to allow a command: the command, why the agent needs it, a warning, and the buttons to allow it once, always allow it or refuse it" width="620">
+
 - **In « Réglages »**, choose the island, the alerts, and whether Atlas opens with Windows (off at first).
 - **To update**, build the installer again and run it. **Removing the app** keeps your data.
 
