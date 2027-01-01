@@ -1,7 +1,7 @@
 /** The French text of the code, then its English. Grouped by the first file that shows it; a test makes sure none is missing. */
 export const ENGLISH: Record<string, string> = {
   // apps/api/src/agents.ts
-  'Pas encore intégré : tu l’as placé en dernier. À chaque lancement, il démarre aussi tous les serveurs MCP de ta configuration.': 'Not built in yet: you put it last. Each time it starts, it also starts every MCP server of your configuration.',
+  'Pas encore intégré : tu l’as placé en dernier. À chaque lancement, il démarre aussi tous les serveurs MCP de ta configuration.': 'Not built in yet. Each time it starts, it also starts every MCP server of your configuration.',
   'Choisis d’abord l’agent de cette tâche.': 'Choose the agent for this task first.',
   'Cette tâche t’est confiée : aucun agent ne la lance.': 'This task is yours: no agent runs it.',
   '{0} n’est pas encore intégré à Atlas.': '{0} is not built into Atlas yet.',
@@ -824,7 +824,7 @@ export const ENGLISH: Record<string, string> = {
   'Exécution': 'Running',
   'Les réponses et les rédactions d’Atlas comptent aussi dans la limite de sessions.': 'Atlas’s answers and writing also count towards the session limit.',
   'Sessions simultanées au maximum': 'Sessions at the same time, at most',
-  'Au-delà de 2, ce PC a montré des lenteurs pendant les tests.': 'Above 2, this PC was slow during the tests.',
+  'Au-delà de 2, ce PC a montré des lenteurs pendant les tests.': 'Above 2, a PC with 4 cores was slow in the tests.',
   'Durée maximale d’une tentative (minutes)': 'Longest time for an attempt (minutes)',
   'Au-delà, Atlas arrête l’agent et garde ce qu’il a écrit.': 'Beyond it, Atlas stops the agent and keeps what it wrote.',
   'Relances automatiques après un échec technique': 'Automatic retries after a technical failure',

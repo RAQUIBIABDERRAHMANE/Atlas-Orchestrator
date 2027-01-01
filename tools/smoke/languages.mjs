@@ -28,7 +28,7 @@ export async function languageChecks({ page, base, root, check, see, shot, shots
     own.push(p.name);
     pages.push(at, ...['chat', 'documents', 'documents/PRD', 'tasks', 'tasks/list', 'milestones', 'git', 'executions', 'metrics', 'settings'].map((x) => `${at}/${x}`));
     const { tasks = [] } = await api(`/projects/${p.id}/plan`).catch(() => ({}));
-    own.push(...tasks.flatMap((t) => t.acceptanceCriteria.map((c) => c.text)));
+    own.push(...tasks.flatMap((t) => t.acceptanceCriteria));
     // One task of each status says it all.
     for (const t of new Map(tasks.map((t) => [t.status, t])).values()) pages.push(`${at}/tasks/${t.id}`, ...(['Review', 'In Review', 'Testing', 'Done'].includes(t.status) ? [`${at}/tasks/${t.id}/review`] : []));
   }

@@ -125,7 +125,8 @@ async function launch(...args) {
   };
   return app;
 }
-const loaded = (page, where = '') => page.waitForURL((u) => u.href.startsWith(base + where), { timeout: 90_000 }).then(() => true, () => false);
+// Looked at again and again: the blank page of the start gives its place, which ends a single wait.
+const loaded = (page, where = '') => until(() => page.url().startsWith(base + where), 90_000);
 const shot = async (page, name, more) => shots && page.screenshot({ path: path.join(shots, `${name}.png`), ...more });
 
 const helpers = [];
@@ -186,6 +187,7 @@ try {
   const repo = path.join(temp, 'repo');
   mkdirSync(repo);
   writeFileSync(path.join(repo, 'README.md'), '# Bureau\n');
+  writeFileSync(path.join(repo, 'index.html'), '<!doctype html><title>Site</title><h1>Le site de l’agent</h1>');
   for (const args of [['init', '-q', '-b', 'main'], ['add', '.'], ['-c', 'user.name=t', '-c', 'user.email=t@localhost', 'commit', '-qm', 'init']]) execFileSync('git', args, { cwd: repo, stdio: 'ignore' });
   const project = await call('POST', '/projects', { name: 'Bureau', repositoryPath: repo });
   const islandSwitch = panel.getByRole('switch', { name: /île/ });
@@ -225,6 +227,26 @@ try {
   await app.click(finished);
   check('its click opens the task', await loaded(page, `/projects/${project.id}/tasks/${question.id}`));
   await shot(page, 'desktop-task');
+
+  // The website of the agent, inside the window
+  await page.goto(`${base}/projects/${project.id}/tasks/${question.id}/review`);
+  await page.getByRole('button', { name: 'Voir le site' }).click();
+  const site = page.frameLocator('iframe[title="Aperçu du site"]');
+  check('the website of the agent shows in the window', await seen(site.getByRole('heading', { name: 'Le site de l’agent' })));
+  const inner = page.frames().find((f) => /^http:\/\/127\.0\.0\.1:\d+\/$/.test(f.url()));
+  const tried = await inner.evaluate(async () => {
+    const inside = window.__TAURI_INTERNALS__;
+    if (!inside) return ['none'];
+    const ask = (name, args) => Promise.race([inside.invoke(name, args).then(() => 'done', () => 'refused'), new Promise((r) => setTimeout(() => r('no answer'), 4000))]);
+    return [await ask('options'), await ask('change', { patch: { island: true } }), await ask('shortcut', { name: 'quit' }), await ask('logs')];
+  });
+  check(`that website can ask nothing of the application (${tried.join(', ')})`, !tried.includes('done'));
+  const above = await inner.evaluate(() => { try { return String(top.document.title); } catch { return 'refused'; } });
+  check('nor read the page of Atlas around it', above === 'refused');
+  await inner.evaluate(() => { try { top.location.href = 'https://example.com/'; } catch { /* refused */ } });
+  await wait(500);
+  check('nor replace it', page.url().endsWith('/review') && (await app.state()).sent.length === 2);
+  await shot(page, 'desktop-preview');
   check('Windows showed each alert', (await alerts()).every((a) => a.shown));
 
   // The island
@@ -318,6 +340,13 @@ try {
   const [slow] = await start('Travail LENT');
   check('an agent works', await until(async () => (await call('GET', '/executions?active=true')).executions.some((e) => e.taskId === slow.id && e.status === 'Running'), 60_000));
   check('the icon says it', await until(async () => (await app.state()).icon === '1 agent travaille', 10_000));
+  const speak = async (language) => call('PATCH', '/settings', { version: (await call('GET', '/settings')).version, language });
+  await speak('en');
+  check('the icon follows the language of Atlas', await until(async () => (await app.state()).icon === '1 agent is working', 10_000));
+  await app.state('quit');
+  check('and so does the question of Windows', dialog(false).startsWith('An agent is working.'));
+  await speak('fr');
+  await until(async () => (await app.state()).icon === '1 agent travaille', 10_000);
   await app.state('quit');
   check('leaving warns that an agent works', dialog(false).startsWith('Un agent travaille.'));
   await wait(1000);
