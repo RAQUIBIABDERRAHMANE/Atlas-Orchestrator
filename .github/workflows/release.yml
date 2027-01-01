@@ -1,21 +1,73 @@
-# Pushing a tag such as v0.2.0 creates its GitHub release, from docs/releases/v0.2.0.md (first line: the title).
+# Builds the installer of the Windows app and tries it, on each change of the code.
+# Pushing a tag such as v0.2.0 also creates its GitHub release, with the installer and the text of docs/releases/v0.2.0.md (first line: the title).
 name: Release
 on:
   push:
     tags: ['v*']
+    branches: [main]
+    paths: ['.github/workflows/release.yml', 'apps/**', 'desktop/**', 'packages/**', 'package.json', 'package-lock.json']
 permissions:
-  contents: write
+  contents: read
 jobs:
-  release:
-    runs-on: ubuntu-latest
-    env:
-      GH_TOKEN: ${{ github.token }}
-      REPO: ${{ github.repository }}
-      TAG: ${{ github.ref_name }}
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: Build
+        shell: pwsh
+        run: |
+          function Invoke-Step($what, $arguments) {
+            & npm @arguments 2>&1 | Tee-Object -FilePath step.log
+            if ($LASTEXITCODE) { "::error title=${what}::" + ((Get-Content step.log -Tail 25) -join '%0A'); exit 1 }
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne 'v' + (Get-Content package.json -Raw | ConvertFrom-Json).version) { '::error::The tag is not the version in package.json'; exit 1 }
+          Invoke-Step 'npm ci' @('ci', '--no-audit', '--no-fund')
+          Invoke-Step 'desktop' @('run', 'desktop')
+      - name: Install it and start Atlas
+        shell: pwsh
+        run: |
+          $setup = (Get-Item desktop/out/app/*Setup*.exe).FullName
+          $folder = 'C:\Atlas-check'
+          $p = Start-Process $setup -ArgumentList '/S', "/D=$folder" -PassThru
+          if (-not $p.WaitForExit(300000) -or $p.ExitCode) { "::error::The installer ended with $($p.ExitCode)"; exit 1 }
+          Start-Process "$folder\Atlas.exe" -ArgumentList '--hidden'
+          foreach ($address in 'http://127.0.0.1:4610/api/projects', 'http://127.0.0.1:4600/') {
+            $ok = $false
+            for ($i = 0; $i -lt 60 -and -not $ok; $i++) { try { $ok = (Invoke-WebRequest $address -TimeoutSec 5).StatusCode -eq 200 } catch { Start-Sleep 2 } }
+            if (-not $ok) { "::error title=${address} does not answer::" + ((Get-Content "$env:APPDATA\Atlas\logs\atlas.log" -Tail 25 -ErrorAction SilentlyContinue) -join '%0A'); exit 1 }
+            "$address answers"
+          }
+          $q = Start-Process "$folder\Atlas.exe" -ArgumentList '--quit' -PassThru
+          if (-not $q.WaitForExit(60000) -or $q.ExitCode) { '::error::Atlas does not close'; exit 1 }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: installer
+          path: desktop/out/app/*Setup*.exe
+          if-no-files-found: error
+  release:
+    if: github.ref_type == 'tag'
+    needs: windows
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: installer
+          path: files
       - shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
         run: |
           gh api -H 'Accept: application/vnd.github.raw+json' "repos/$REPO/contents/docs/releases/$TAG.md?ref=$TAG" > all.md
           title=$(sed -n '1s/^# //p' all.md)
           tail -n +3 all.md > notes.md
-          gh release create "$TAG" --repo "$REPO" --verify-tag --title "${title:-$TAG}" --notes-file notes.md
+          gh release create "$TAG" files/*.exe --repo "$REPO" --verify-tag --title "${title:-$TAG}" --notes-file notes.md

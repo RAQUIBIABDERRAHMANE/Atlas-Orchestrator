@@ -134,7 +134,11 @@ Open **http://127.0.0.1:4600**, create a project and start in its **Chat** page.
 
 ### Windows app
 
-The app is a window on the same Atlas: same projects, same data, and the website stays available. Build its installer from the project's folder:
+The app is a window on the same Atlas: same projects, same data, and the website stays available.
+
+**[Download the installer](https://github.com/RAQUIBIABDERRAHMANE/Atlas-Orchestrator/releases/latest)**: take the `.exe` file under « Assets ». GitHub builds it from the code of the release.
+
+Or build it yourself, from the project's folder:
 
 ```bash
 npm install
@@ -143,7 +147,7 @@ npm run desktop
 
 This also needs [Rust](https://rustup.rs) with Microsoft's C++ Build Tools. The first build takes a while.
 
-The installer is in `desktop/out/app` (about 33 MB). It needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately. To choose the folder, run it from a terminal with `/D=C:\your\folder` at the end.
+Your own installer is then in `desktop/out/app`. Either one (about 33 MB) needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately. To choose the folder, run it from a terminal with `/D=C:\your\folder` at the end.
 
 - **One Atlas at a time.** The app starts Atlas, or joins the one you started from a terminal. If that one closes, the app starts its own a few seconds later.
 - **Closing the window** leaves Atlas near the clock, and agents continue. « Quitter », in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
@@ -152,7 +156,7 @@ The installer is in `desktop/out/app` (about 33 MB). It needs no administrator r
   <img src="docs/images/island.png" alt="The island asks to allow a command: the command, why the agent needs it, a warning, and the buttons to allow it once, always allow it or refuse it" width="620">
 
 - **In « Réglages »**, choose the island, the alerts, and whether Atlas opens with Windows (off at first).
-- **To update**, build the installer again and run it. **Removing the app** keeps your data.
+- **To update**, run the installer of the new version. **Removing the app** keeps your data.
 
 <details>
 <summary><b>Configuration</b></summary>
