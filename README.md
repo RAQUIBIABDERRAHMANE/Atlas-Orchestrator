@@ -281,7 +281,7 @@ flowchart TB
 | `npm run smoke:project` | A small real project led by Atlas, from the idea to the first checked task (about five minutes, uses your Claude subscription). With `-- all`: the whole project with both agents, a conflict made on purpose, then reviews and merge |
 | `npm run desktop` | The installer of the Windows app. With `-- --test`: a trial version with its own name, ports and data. Then `node desktop/test/app.mjs` drives it, and `node desktop/test/install.mjs` really installs, updates and removes it |
 
-On 31 December 2026: 390 automated tests, 265 browser checks and 37 checks of the Windows app passed.
+On 31 December 2026: 392 automated tests and 271 browser checks passed.
 
 ## Contributing
 
