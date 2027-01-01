@@ -120,6 +120,9 @@ Section
   ${If} $Desk != ""
     CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe"
   ${EndIf}
+  ; Windows keeps pictures of icons: one taken while the program was being replaced would stay blank.
+  System::Call 'shell32::SHChangeNotify(i 0x2000, i 0x1005, w "$INSTDIR\${NAME}.exe", p 0)'
+  ${RefreshShellIcons}
   ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${ID}"
   ${If} $0 != ""
     WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${ID}" '"$INSTDIR\${NAME}.exe" --hidden'
