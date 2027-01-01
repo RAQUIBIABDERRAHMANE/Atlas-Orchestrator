@@ -10,6 +10,8 @@ export const SELECT = { type: 'spring', stiffness: 300, damping: 30 } as const;
 export const REFLOW = { type: 'spring', stiffness: 500, damping: 40 } as const;
 /** Something new that lands, with a hint of bounce. */
 export const LAND = { type: 'spring', stiffness: 280, damping: 24 } as const;
+/** A shape that becomes a larger or a smaller one. It stops where it should, without a bounce. */
+export const MORPH = { type: 'spring', stiffness: 260, damping: 32 } as const;
 export const FADE = { duration: 0.2, ease: EASE_OUT } as const;
 export const LEAVE = { duration: 0.15, ease: EASE_OUT } as const;
 

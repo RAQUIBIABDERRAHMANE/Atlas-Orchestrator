@@ -22,6 +22,7 @@ use engine::Engine;
 use live::Live;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use windows::Win32::Foundation::RECT;
 use tauri::{
     AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent, Wry,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
@@ -32,6 +33,8 @@ use tauri::{
 const LOADING: &str = "http://tauri.localhost/loading.html";
 /// The smallest shape of the island, in the same units as its page.
 const PILL: (f64, f64) = (220., 48.);
+/// The side of its window, which never changes: a page draws late after a change of size, and the island would jump.
+const ROOM: f64 = 640.;
 
 struct Icon {
     state: MenuItem<Wry>,
@@ -267,14 +270,16 @@ impl Atlas {
         self.place(&w, size);
         w.show()
     }
-    /// At the top of the main screen, in the middle.
+    /// At the top of the main screen, in the middle. Only the part around the shape is there for the mouse.
     fn place(&self, w: &WebviewWindow, (width, height): (f64, f64)) {
         let Ok(Some(screen)) = w.primary_monitor() else { return };
         let scale = screen.scale_factor();
         let (at, all) = (screen.position(), screen.size());
-        let (width, height) = ((width * scale).round() as i32, (height * scale).round() as i32);
+        let side = (ROOM * scale).round() as i32;
+        let left = ((ROOM - width) / 2. * scale).floor() as i32;
+        let seen = RECT { left, top: 0, right: side - left, bottom: (height * scale).ceil() as i32 };
         if let Ok(window) = w.hwnd() {
-            windows_pc::place(window, at.x + (all.width as i32 - width) / 2, at.y, width, height);
+            windows_pc::place(window, at.x + (all.width as i32 - side) / 2, at.y, side, seen);
         }
     }
     /// Screens change, and films start.
@@ -472,7 +477,7 @@ fn shortcut(atlas: State<'_, Me>, window: Window, name: &str) {
 }
 #[tauri::command(async)]
 fn island_size(atlas: State<'_, Me>, window: WebviewWindow, width: f64, height: f64) {
-    let wanted = (width.clamp(80., 640.), height.clamp(24., 640.));
+    let wanted = (width.clamp(80., ROOM), height.clamp(24., ROOM));
     let mut size = atlas.placing.lock().unwrap();
     if *size != wanted {
         *size = wanted;
@@ -505,8 +510,11 @@ fn trial(atlas: State<'_, Me>, name: &str, value: Option<usize>) -> Result<Value
     let alerts: Vec<Value> = atlas.told.lock().unwrap().iter().map(|(a, shown)| json!({ "title": a.title, "body": a.body, "path": a.path, "shown": shown })).collect();
     let icon = atlas.icon.lock().unwrap().as_ref().and_then(|i| i.state.text().ok());
     let place = atlas.app.get_webview_window("island").and_then(|w| {
-        let (at, size, screen) = (w.outer_position().ok()?, w.outer_size().ok()?, w.primary_monitor().ok()??);
-        Some(json!({ "x": at.x, "y": at.y, "width": size.width, "height": size.height, "screen": screen.size().width, "scale": screen.scale_factor() }))
+        let (at, size, screen, seen) = (w.outer_position().ok()?, w.outer_size().ok()?, w.primary_monitor().ok()??, windows_pc::seen(w.hwnd().ok()?));
+        Some(json!({
+            "window": [at.x, at.y, size.width, size.height], "screen": screen.size().width, "scale": screen.scale_factor(),
+            "x": at.x + seen.left, "y": at.y + seen.top, "width": seen.right - seen.left, "height": seen.bottom - seen.top
+        }))
     });
     Ok(
         json!({ "sent": *atlas.sent.lock().unwrap(), "place": place, "pid": std::process::id(), "engine": atlas.engine.pids(), "window": shown("main"), "island": shown("island"), "alerts": alerts, "icon": icon }),

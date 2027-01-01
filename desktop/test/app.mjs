@@ -59,6 +59,8 @@ const USER32 = `Add-Type -Name U -Namespace W -MemberDefinition '
 [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern IntPtr FindWindowW(string c, string t);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern IntPtr WindowFromPoint(long p);
+[DllImport("user32.dll")] public static extern IntPtr GetAncestor(IntPtr w, uint f);
 [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr w, int i);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr w, int[] r);
 [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr w, int id);
@@ -72,6 +74,8 @@ $t = New-Object Text.StringBuilder 2000; [void][W.U]::GetWindowTextW([W.U]::GetD
 [void][W.U]::PostMessageW($w, 0x111, [IntPtr]${yes ? 6 : 7}, [IntPtr]::Zero)`);
 /** True when the island has the keyboard. */
 const typing = () => powershell(`${USER32} $w = [W.U]::FindWindowW([NullString]::Value, '${NAME} · île'); "$($w -ne 0) $([W.U]::GetForegroundWindow() -eq $w)"`) !== 'True False';
+/** Whether a click at this point of the screen would reach the island. */
+const reached = (x, y) => powershell(`${USER32} [W.U]::GetAncestor([W.U]::WindowFromPoint(([long]${Math.round(y)} -shl 32) -bor ${Math.round(x)}), 2) -eq [W.U]::FindWindowW([NullString]::Value, '${NAME} · île')`) === 'True';
 /** The island rightly stays away then. */
 const covered = () =>
   powershell(`${USER32} Add-Type -AssemblyName System.Windows.Forms; $w = [W.U]::GetForegroundWindow(); $r = New-Object int[] 4; [void][W.U]::GetWindowRect($w, $r)
@@ -231,7 +235,7 @@ try {
   check('closing the window shows the island', await until(async () => (await app.state()).island, 15_000));
   const isle = await app.island();
   const size = (name) => seen(isle.locator(`[data-island="${name}"]`), 60_000);
-  /** Its window follows the shape of its page, at the top centre of the screen. */
+  /** What shows of its window follows the shape of its page, at the top centre of the screen. */
   const fits = () =>
     until(async () => {
       const { place: p } = await app.state();
@@ -240,6 +244,11 @@ try {
     }, 8000);
   check('it is small when nothing asks for the owner', (await size('pill')) && (await fits()));
   await shot(isle, 'island-pill', { omitBackground: true });
+  const still = async () => String((await app.state()).place.window);
+  const place = await still();
+  const { place: small } = await app.state();
+  const middle = small.x + small.width / 2;
+  check('the mouse reaches it, and the windows behind just beside it', reached(middle, 20 * small.scale) && !reached(small.x - 10, 20 * small.scale) && !reached(middle, small.height + 30));
   const [command] = await start('Menu AUTORISE encore');
   check('a command to approve makes it large', (await size('command')) && (await fits()));
   await wait(400);
@@ -257,8 +266,30 @@ try {
   await shot(isle, 'island-news', { omitBackground: true });
   check('then becomes small again', (await size('pill')) && (await fits()));
   check('Windows gives no second alert', (await alerts()).length === told || console.log((await alerts()).slice(told)));
-  await isle.locator('[data-island]').hover();
+  const point = (x, y) => powershell(`${USER32} [W.U]::SetCursorPos(${Math.round(x)}, ${Math.round(y)})`);
+  // From here on, the page writes down its shape at each of its frames.
+  await isle.evaluate(() => {
+    window.shapes = [];
+    const look = () => {
+      const r = document.querySelector('[data-island]')?.getBoundingClientRect();
+      if (r) window.shapes.push([r.left + r.width / 2 - innerWidth / 2, r.width]);
+      if (window.shapes) requestAnimationFrame(look);
+    };
+    look();
+  });
+  point(middle, 20 * small.scale);
   check('pointing at it shows more', (await size('list')) && (await fits()));
+  await wait(600);
+  point(400, 700);
+  check('leaving it makes it small again', (await size('pill')) && (await fits()));
+  await wait(600);
+  const shapes = await isle.evaluate(() => [window.shapes, (window.shapes = null)][0]);
+  const widths = shapes.map(([, w]) => w);
+  check('it stays in the middle while it changes', shapes.every(([off]) => Math.abs(off) <= 1));
+  check('it passes by sizes in between, and never goes too far', new Set(widths.map(Math.round)).size > 12 && Math.max(...widths) <= 341 && Math.min(...widths) >= widths.at(-1) - 1);
+  check('its window never moves', (await still()) === place);
+  await isle.locator('[data-island]').hover();
+  await size('list');
   await shot(isle, 'island-list', { omitBackground: true });
   const over = film();
   const ended = new Promise((r) => over.on('exit', r));

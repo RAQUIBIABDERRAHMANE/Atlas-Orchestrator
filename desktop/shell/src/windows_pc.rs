@@ -2,7 +2,7 @@
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, RECT},
-        Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow},
+        Graphics::Gdi::{CreateRectRgn, DeleteObject, GetMonitorInfoW, GetWindowRgnBox, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow, SetWindowRgn},
         System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
         UI::{
             Shell::{QUNS_PRESENTATION_MODE, QUNS_RUNNING_D3D_FULL_SCREEN, SHQueryUserNotificationState, ShellExecuteW},
@@ -54,8 +54,22 @@ pub fn float(window: HWND) {
     }
 }
 /// Place and size together, so that the window never shows in between. In real points of the screen.
-pub fn place(window: HWND, x: i32, y: i32, width: i32, height: i32) {
-    let _ = unsafe { SetWindowPos(window, Some(HWND_TOPMOST), x, y, width, height, SWP_NOACTIVATE) };
+/// Only `seen`, a part of the window, is drawn and takes the mouse: the rest lets it through.
+pub fn place(window: HWND, x: i32, y: i32, side: i32, seen: RECT) {
+    unsafe {
+        let region = CreateRectRgn(seen.left, seen.top, seen.right, seen.bottom);
+        // Windows keeps the region, unless it refuses it.
+        if SetWindowRgn(window, Some(region), true) == 0 {
+            let _ = DeleteObject(region.into());
+        }
+        let _ = SetWindowPos(window, Some(HWND_TOPMOST), x, y, side, side, SWP_NOACTIVATE);
+    }
+}
+/// The part of the window that is drawn.
+pub fn seen(window: HWND) -> RECT {
+    let mut seen = RECT::default();
+    unsafe { GetWindowRgnBox(window, &mut seen) };
+    seen
 }
 
 fn mark(id: &str) -> HSTRING {

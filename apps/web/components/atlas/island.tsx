@@ -8,17 +8,21 @@ import { api, messageOf, useApi } from '@/lib/api';
 import { askOf, commandKey, headOf, keyOf, newsOf, pillOf, type View, viewOf } from '@/lib/island';
 import { AGENT } from '@/lib/labels';
 import { useLive } from '@/lib/live';
-import { FADE, LAND, LEAVE } from '@/lib/motion';
+import { LEAVE, MORPH } from '@/lib/motion';
 import { cx } from '@/utils/cx';
 
-/** Around the shape, for its shadow and its bounce. */
+/** Around the shape, for its shadow. */
 const EDGE = { x: 20, top: 8, bottom: 28 };
-const WIDTH: Record<View['size'], number | null> = { pill: null, news: null, list: 340, command: 530, item: 440 };
+const WIDTH: Record<View['size'], number | null> = { pill: 340, news: null, list: 340, command: 530, item: 440 };
+/** The words come once the shape has room for them. Only fades: a blur makes the first movements stop while the graphics card gets ready for it. */
+const SWAP = { initial: { opacity: 0 }, animate: { opacity: 1, transition: { duration: 0.24, ease: 'easeOut', delay: 0.14 } }, exit: { opacity: 0, transition: LEAVE } } as const;
 /** French puts a space before these signs; it never starts a line. */
 const tidy = (text: string) => text.replace(/ ([?!:;»])/g, '\u00a0$1');
 /** A click meant for the window behind must not answer: the buttons wait until they can be read. */
 const WAKE_MS = 700;
 const NEWS_MS = 7000;
+/** The mouse can leave for a moment, at the edge of a shape that moves. */
+const LINGER_MS = 180;
 
 /** The application changes the size of its window, and opens a page. A browser does nothing. */
 const ask = (name: string, args: object) => (window as { __TAURI_INTERNALS__?: { invoke: (n: string, a: object) => Promise<unknown> } }).__TAURI_INTERNALS__?.invoke(name, args).catch(() => {}) ?? Promise.resolve();
@@ -180,6 +184,13 @@ export function Island() {
 
   const [later, setLater] = useState<ReadonlySet<string>>(new Set());
   const [pointed, setPointed] = useState(false);
+  const leaving = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const point = (on: boolean) => {
+    clearTimeout(leaving.current);
+    if (on) setPointed(true);
+    else leaving.current = setTimeout(() => setPointed(false), LINGER_MS);
+  };
+  useEffect(() => () => clearTimeout(leaving.current), []);
   const [news, setNews] = useState<{ text: string; path: string | null } | null>(null);
   const before = useRef<Attention[] | null>(null);
   useEffect(() => {
@@ -206,7 +217,7 @@ export function Island() {
     void reload();
   };
 
-  const key = view.size === 'command' ? commandKey(view.request) : view.size === 'item' ? keyOf(view.item) : view.size;
+  const key = view.size === 'command' ? commandKey(view.request) : view.size === 'item' ? keyOf(view.item) : view.size === 'news' ? 'news' : 'rest';
   const body = () => {
     switch (view.size) {
       case 'command':
@@ -221,52 +232,59 @@ export function Island() {
             {view.path ? <Action className="min-h-7 py-1" onClick={() => (open(view.path!), setNews(null))}>Voir le travail</Action> : <span className="w-2" />}
           </p>
         );
-      case 'list':
+      default:
+        // The words of the small shape stay where they are: the list opens under them.
         return (
-          <div className="p-2">
-            <p className="flex h-7 items-center gap-2.5 px-2.5 text-caption-1-medium text-[#a3aec4]">
+          <>
+            <p ref={pill} role="status" className="mx-auto flex h-8 w-max items-center gap-2.5 whitespace-nowrap px-3.5 text-caption-1-medium tabular-nums text-white">
               <Light on={working.length > 0} />
               {pillOf(agents, list, !!runtime.data?.globalPause)}
             </p>
-            <ul className="mt-1">
-              {working.slice(0, 5).map((e) => (
-                <li key={e.id}>
-                  <button type="button" onClick={() => open(`/executions/${e.id}`)} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-start outline-none transition-colors duration-150 hover:bg-white/10">
-                    <span aria-hidden className={cx('size-2 shrink-0 rounded-xs', AGENT_DOT[e.agent])} />
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate text-body-2-medium text-white">
-                        T-{e.taskNumber} {e.taskTitle}
-                      </span>
-                      <span className="block truncate text-caption-1-regular text-[#a3aec4]">
-                        {AGENT[e.agent]} · {e.projectName}
-                      </span>
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-            <button type="button" onClick={() => open('/')} className="mt-1 w-full rounded-xl px-2.5 py-2 text-start text-body-2-medium text-white outline-none transition-colors duration-150 hover:bg-white/10">
-              {list.length ? `Voir ce qui t’attend (${list.length})` : 'Ouvrir Atlas'}
-            </button>
-          </div>
-        );
-      default:
-        return (
-          <p role="status" className="flex h-8 items-center gap-2.5 whitespace-nowrap px-3.5 text-caption-1-medium tabular-nums text-white">
-            <Light on={working.length > 0} />
-            {pillOf(agents, list, !!runtime.data?.globalPause)}
-          </p>
+            <AnimatePresence initial={false}>
+              {view.size === 'list' && (
+                <motion.div key="list" ref={opened} {...SWAP} className="absolute inset-x-0 top-0 px-2 pt-8 pb-2">
+                  {rows()}
+                </motion.div>
+              )}
+            </AnimatePresence>
+          </>
         );
     }
   };
+  const rows = () => (
+    <>
+      <ul>
+        {working.slice(0, 5).map((e) => (
+          <li key={e.id}>
+            <button type="button" onClick={() => open(`/executions/${e.id}`)} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-start outline-none transition-colors duration-150 hover:bg-white/10">
+              <span aria-hidden className={cx('size-2 shrink-0 rounded-xs', AGENT_DOT[e.agent])} />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-body-2-medium text-white">
+                  T-{e.taskNumber} {e.taskTitle}
+                </span>
+                <span className="block truncate text-caption-1-regular text-[#a3aec4]">
+                  {AGENT[e.agent]} · {e.projectName}
+                </span>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" onClick={() => open('/')} className="mt-1 w-full rounded-xl px-2.5 py-2 text-center text-body-2-medium text-white outline-none transition-colors duration-150 hover:bg-white/10">
+        {list.length ? `Voir ce qui t’attend (${list.length})` : 'Ouvrir Atlas'}
+      </button>
+    </>
+  );
 
   // The window has room before the shape grows, and lets go of it once the shape is small again.
   const [shape, setShape] = useState({ width: 0, height: 0 });
   const wanted = useRef(shape);
   const room = (s: typeof shape) => ask('island_size', { width: s.width + 2 * EDGE.x, height: s.height + EDGE.top + EDGE.bottom });
   const current = useRef<HTMLDivElement>(null);
+  const pill = useRef<HTMLParagraphElement>(null);
+  const opened = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    const element = current.current;
+    const element = (view.size === 'pill' ? pill : view.size === 'list' ? opened : current).current;
     if (!element) return;
     const measure = async () => {
       const next = { width: Math.ceil(element.offsetWidth), height: Math.ceil(element.offsetHeight) };
@@ -279,7 +297,7 @@ export function Island() {
     const observer = new ResizeObserver(() => void measure());
     observer.observe(element);
     return () => observer.disconnect();
-  }, [key, ready]);
+  }, [key, view.size, ready]);
 
   if (!ready) return null;
   const small = view.size === 'pill' || view.size === 'news';
@@ -289,19 +307,17 @@ export function Island() {
         data-island={view.size}
         initial={false}
         animate={{ width: shape.width, height: shape.height, borderRadius: small ? 22 : 28, opacity: shape.width ? 1 : 0 }}
-        transition={LAND}
+        transition={MORPH}
         onAnimationComplete={() => void room(wanted.current)}
-        onPointerEnter={() => setPointed(true)}
-        onPointerLeave={() => setPointed(false)}
+        onPointerEnter={() => point(true)}
+        onPointerLeave={() => point(false)}
         className="relative overflow-hidden bg-[#0b0f19] shadow-[0_8px_24px_-8px_rgb(0_0_0/0.55)] ring-1 ring-white/12"
       >
         <AnimatePresence initial={false}>
           <motion.div
             key={key}
             ref={current}
-            initial={{ opacity: 0, filter: 'blur(4px)' }}
-            animate={{ opacity: 1, filter: 'blur(0px)', transition: FADE }}
-            exit={{ opacity: 0, filter: 'blur(4px)', transition: LEAVE }}
+            {...SWAP}
             className="absolute start-1/2 top-0 -translate-x-1/2"
             style={{ width: WIDTH[view.size] ?? 'max-content' }}
           >
