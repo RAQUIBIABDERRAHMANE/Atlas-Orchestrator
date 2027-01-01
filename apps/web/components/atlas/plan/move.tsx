@@ -1,5 +1,5 @@
 'use client';
-import { ownerMoves, type Task, type TaskStatus } from '@atlas/shared';
+import { ownerMoves, type Task, type TaskStatus, tr } from '@atlas/shared';
 import { useParams, useRouter } from 'next/navigation';
 import { type ReactNode, useState } from 'react';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
@@ -13,7 +13,7 @@ import { api, messageOf } from '@/lib/api';
 import { TASK_STATUS } from '@/lib/labels';
 
 type Asking = 'Blocked' | 'Done' | 'Cancelled';
-const TITLE: Record<Asking, string> = { Blocked: 'Bloquer', Done: 'Terminer', Cancelled: 'Annuler' };
+const TITLE: Record<Asking, string> = { get Blocked() { return tr('Bloquer'); }, get Done() { return tr('Terminer'); }, get Cancelled() { return tr('Annuler'); } };
 
 function MoveForm({ task, to, close, onMoved }: { task: Task; to: Asking; close: () => void; onMoved: () => unknown }) {
   const [reason, setReason] = useState('');
@@ -34,23 +34,23 @@ function MoveForm({ task, to, close, onMoved }: { task: Task; to: Asking; close:
         await onMoved();
       })}
     >
-      <ModalHeader title={`${TITLE[to]} T-${task.number}`} description={task.title} closeLabel="Fermer" />
+      <ModalHeader title={`${TITLE[to]} T-${task.number}`} description={task.title} closeLabel={tr('Fermer')} />
       <ModalBody>
         <div className="flex flex-col gap-4">
           {to === 'Blocked' && (
             <>
-              {area('reason', 'Ce qui bloque', reason, setReason)}
-              {area('unblockCondition', 'Ce qui débloquerait', unblockCondition, setCondition, 'Facultatif')}
+              {area('reason', tr('Ce qui bloque'), reason, setReason)}
+              {area('unblockCondition', tr('Ce qui débloquerait'), unblockCondition, setCondition, tr('Facultatif'))}
             </>
           )}
-          {to === 'Cancelled' && area('reason', 'Raison', reason, setReason, 'Facultatif. Les tâches qui en dépendent resteront en attente.')}
+          {to === 'Cancelled' && area('reason', tr('Raison'), reason, setReason, tr('Facultatif. Les tâches qui en dépendent resteront en attente.'))}
           {to === 'Done' && (
             <>
-              {!override && area('evidence', 'Preuve', evidence, setEvidence, 'Test réussi, résultat observé, lien ou commit.')}
+              {!override && area('evidence', tr('Preuve'), evidence, setEvidence, tr('Test réussi, résultat observé, lien ou commit.'))}
               <Checkbox isSelected={override} onChange={(on) => { save.clear('evidence', 'reason'); setOverride(on); }}>
-                Accepter sans preuve
+                {tr('Accepter sans preuve')}
               </Checkbox>
-              {override && area('reason', 'Pourquoi tu l’acceptes sans preuve', reason, setReason, 'Cette raison reste dans le journal.')}
+              {override && area('reason', tr('Pourquoi tu l’acceptes sans preuve'), reason, setReason, tr('Cette raison reste dans le journal.'))}
             </>
           )}
           <FormMessage>{save.message}</FormMessage>
@@ -58,10 +58,10 @@ function MoveForm({ task, to, close, onMoved }: { task: Task; to: Asking; close:
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Revenir
+          {tr('Revenir')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          {`${TITLE[to]} la tâche`}
+          {{ Blocked: tr('Bloquer la tâche'), Done: tr('Terminer la tâche'), Cancelled: tr('Annuler la tâche') }[to]}
         </Button>
       </ModalFooter>
     </form>
@@ -90,7 +90,7 @@ export function useMove(onMoved: () => unknown): { move: (task: Task, to: TaskSt
     api('POST', `/tasks/${task.id}/move`, { version: task.version, to, ...(to === 'Blocked' && { reason: '-' }), ...(to === 'Done' && { evidence: '-' }) })
       .catch((e: unknown) => {
         settle();
-        toast('Déplacement refusé', { status: 'error', description: messageOf(e) });
+        toast(tr('Déplacement refusé'), { status: 'error', description: messageOf(e) });
       })
       .then(onMoved)
       .finally(settle);
@@ -107,7 +107,7 @@ export function useMove(onMoved: () => unknown): { move: (task: Task, to: TaskSt
 export function StatusSelect({ task, onMove, className }: { task: Task; onMove: (task: Task, to: TaskStatus) => void; className?: string }) {
   return (
     <Select
-      aria-label={`Statut de T-${task.number}`}
+      aria-label={tr`Statut de T-${task.number}`}
       size="sm"
       className={className}
       triggerClassName="border-transparent bg-background-secondary-default shadow-none"

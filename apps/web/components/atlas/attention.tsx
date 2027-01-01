@@ -1,5 +1,5 @@
 'use client';
-import type { Attention } from '@atlas/shared';
+import { type Attention, tr } from '@atlas/shared';
 import { RiArrowRightSLine } from '@remixicon/react';
 import Link from 'next/link';
 import { Panel } from '@/components/atlas/ui';
@@ -26,21 +26,21 @@ export function AttentionPanel({ projectId, className }: { projectId?: string; c
   useLive(reload);
   if (error && !data)
     return (
-      <Panel title="À traiter" className={className}>
-        <p role="alert" className="text-body-regular">Impossible de savoir ce qui t’attend : {error.message}</p>
+      <Panel title={tr('À traiter')} className={className}>
+        <p role="alert" className="text-body-regular">{tr`Impossible de savoir ce qui t’attend : ${error.message}`}</p>
       </Panel>
     );
   if (!data?.length) return null;
   return (
-    <Panel title="À traiter" className={className}>
-      <ul aria-label="À traiter" className="divide-y divide-separator-border">
+    <Panel title={tr('À traiter')} className={className}>
+      <ul aria-label={tr('À traiter')} className="divide-y divide-separator-border">
         {together(data).map(([a, ...others]) => a && others.length ? (
           <li key={`${a.kind}${a.projectId}${a.reason}`} className="py-3">
             <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
               <div className="min-w-0 flex-1 basis-60">
                 <p className="break-words text-body-medium">
                   {!projectId && a.projectName && `${a.projectName} · `}
-                  {others.length + 1} tâches
+                  {tr`${others.length + 1} tâches`}
                 </p>
                 <p className="break-words text-body-2-regular text-text-secondary">{a.reason} {a.advice}</p>
               </div>
@@ -71,7 +71,7 @@ export function AttentionPanel({ projectId, className }: { projectId?: string; c
                   {a.advice}
                 </span>
               </span>
-              <time dateTime={a.since} className="text-caption-1-regular text-text-secondary tabular-nums">{a.kind === 'held' && 'jusqu’au '}{formatDate(a.since)}</time>
+              <time dateTime={a.since} className="text-caption-1-regular text-text-secondary tabular-nums">{a.kind === 'held' && tr('jusqu’au ')}{formatDate(a.since)}</time>
               <Chip variant="caption" color={ATTENTION[a.kind].color}>{ATTENTION[a.kind].label}</Chip>
             </Link>
           </li>

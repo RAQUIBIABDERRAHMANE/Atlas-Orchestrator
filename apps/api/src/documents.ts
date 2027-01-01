@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseEnumPipe, ParseIntPipe, ParseUUIDPipe, Post } from '@nestjs/common';
-import {
-  type AuditAction, batchSchema, DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentBatch, type DocumentComment, documentCommentSchema, type DocumentContent, type DocumentDetail, type DocumentStatus, type DocumentSummary, type DocumentType,
-  type DocumentVersion, draftDocumentSchema, isActive, type Run, saveDocumentSchema, type Source,
-} from '@atlas/shared';
+import { type AuditAction, batchSchema, DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentBatch, type DocumentComment, documentCommentSchema, type DocumentContent, type DocumentDetail, type DocumentStatus, type DocumentSummary, type DocumentType, type DocumentVersion, draftDocumentSchema, isActive, type Run, saveDocumentSchema, type Source, tr } from '@atlas/shared';
 import { z } from 'zod';
 import { FILE_NAMES } from './attachments.js';
 import { Audit } from './audit.js';
@@ -78,7 +75,7 @@ export class Documents {
     if (latest.status === 'Superseded') return null;
     const row = this.db.sql.prepare('SELECT r.sources FROM document_versions v JOIN documents d ON d.id = v.document_id JOIN runs r ON r.id = v.run_id WHERE d.project_id = ? AND d.type = ? AND v.number = ?').get(projectId, type, latest.number);
     const seen = row && (JSON.parse(row.sources as string) as Source[]).find((s) => s.origin === 'document' && s.label.startsWith(`${DOCUMENT_LABELS.prd} v`));
-    return seen && seen.checksum !== prd.checksum ? `Écrit à partir du ${seen.label.replace(/ \(.*/, '')}. Le PRD est maintenant en version ${prd.number}.` : null;
+    return seen && seen.checksum !== prd.checksum ? tr`Écrit à partir du ${seen.label.replace(/ \(.*/, '')}. Le PRD est maintenant en version ${prd.number}.` : null;
   }
 
   detail(projectId: string, type: DocumentType): DocumentDetail {
@@ -92,7 +89,7 @@ export class Documents {
 
   version(projectId: string, type: DocumentType, number: number): DocumentContent {
     const row = this.db.sql.prepare('SELECT v.* FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE d.project_id = ? AND d.type = ? AND v.number = ?').get(projectId, type, number);
-    if (!row) throw new NotFoundException("Cette version n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Cette version n'existe pas."));
     return { ...toVersion(row), content: row.content as string, run: row.run_id ? this.runs.get(row.run_id as string) : null };
   }
 
@@ -102,9 +99,9 @@ export class Documents {
       const { versions, run } = this.detail(projectId, type);
       this.refuseWhileWriting(run);
       const latest = versions[0];
-      if ((latest?.number ?? 0) !== input.baseNumber) throw new ConflictException('Une version plus récente existe. Copie ton texte, puis recharge la page.');
-      if (latest?.checksum === sha256(input.content)) throw new ConflictException('Le texte est identique à la dernière version.');
-      const number = this.append(projectId, type, { content: input.content, changeSummary: input.changeSummary || (latest ? 'Modification manuelle' : 'Première version'), run: null }, new Date().toISOString());
+      if ((latest?.number ?? 0) !== input.baseNumber) throw new ConflictException(tr('Une version plus récente existe. Copie ton texte, puis recharge la page.'));
+      if (latest?.checksum === sha256(input.content)) throw new ConflictException(tr('Le texte est identique à la dernière version.'));
+      const number = this.append(projectId, type, { content: input.content, changeSummary: input.changeSummary || (latest ? tr('Modification manuelle') : tr('Première version')), run: null }, new Date().toISOString());
       return this.version(projectId, type, number);
     });
   }
@@ -112,10 +109,10 @@ export class Documents {
   move(projectId: string, type: DocumentType, number: number, to: 'In Review' | 'Draft' | 'Approved' | 'Superseded'): DocumentDetail {
     const [from, action, refusal]: [DocumentStatus[], AuditAction, string] = (
       {
-        'In Review': [['Draft'], 'document.submitted', 'Seul un brouillon peut être envoyé en relecture.'],
-        Draft: [['In Review'], 'document.returned', 'Cette version n’est pas en relecture.'],
-        Approved: [['In Review'], 'document.approved', 'Envoie d’abord cette version en relecture.'],
-        Superseded: [['Draft', 'In Review'], 'document.rejected', 'Cette version n’attend plus de décision.'],
+        'In Review': [['Draft'], 'document.submitted', tr('Seul un brouillon peut être envoyé en relecture.')],
+        Draft: [['In Review'], 'document.returned', tr('Cette version n’est pas en relecture.')],
+        Approved: [['In Review'], 'document.approved', tr('Envoie d’abord cette version en relecture.')],
+        Superseded: [['Draft', 'In Review'], 'document.rejected', tr('Cette version n’attend plus de décision.')],
       } satisfies Record<typeof to, [DocumentStatus[], AuditAction, string]>
     )[to];
     const moved = this.db.transaction(() => {
@@ -123,7 +120,7 @@ export class Documents {
       const { versions, run } = this.detail(projectId, type);
       this.refuseWhileWriting(run);
       const version = versions.find((v) => v.number === number);
-      if (!version) throw new NotFoundException("Cette version n'existe pas.");
+      if (!version) throw new NotFoundException(tr("Cette version n'existe pas."));
       if (!from.includes(version.status)) throw new ConflictException(refusal);
       const now = new Date().toISOString();
       const id = this.db.sql.prepare('SELECT id FROM documents WHERE project_id = ? AND type = ?').get(projectId, type)!.id as string;
@@ -155,7 +152,7 @@ export class Documents {
   startBatch(projectId: string, { types, instructions }: z.output<typeof batchSchema>): DocumentBatch {
     this.db.transaction(() => {
       this.projects.getOpen(projectId);
-      if (this.openBatch(projectId)) throw new ConflictException('Atlas rédige déjà une série de documents.');
+      if (this.openBatch(projectId)) throw new ConflictException(tr('Atlas rédige déjà une série de documents.'));
       this.refuseWithoutFacts(projectId);
       for (const t of types) this.refuseWhileWriting(this.detail(projectId, t).run);
       const after = this.db.sql.prepare('SELECT coalesce(max(rowid), 0) AS n FROM runs').get()!.n as number;
@@ -210,7 +207,7 @@ export class Documents {
   }
   comment(projectId: string, type: DocumentType, number: number, { quote, comment }: z.output<typeof documentCommentSchema>): DocumentComment[] {
     this.projects.getOpen(projectId);
-    if (this.comments(projectId, type, number).length >= 50) throw new ConflictException('50 remarques au maximum. Envoie d’abord celles-ci.');
+    if (this.comments(projectId, type, number).length >= 50) throw new ConflictException(tr('50 remarques au maximum. Envoie d’abord celles-ci.'));
     this.db.sql.prepare('INSERT INTO document_comments (project_id, type, number, quote, comment, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(projectId, type, number, quote, comment, new Date().toISOString());
     return this.comments(projectId, type, number);
   }
@@ -222,16 +219,16 @@ export class Documents {
   /** All of them go together, on the version they were written on. */
   sendComments(projectId: string, type: DocumentType, number: number): DocumentDetail {
     const remarks = this.comments(projectId, type, number);
-    if (!remarks.length) throw new ConflictException('Aucune remarque à envoyer.');
-    if (this.detail(projectId, type).versions[0]!.number !== number) throw new ConflictException('Une version plus récente existe. Relis-la avant d’envoyer tes remarques.');
+    if (!remarks.length) throw new ConflictException(tr('Aucune remarque à envoyer.'));
+    if (this.detail(projectId, type).versions[0]!.number !== number) throw new ConflictException(tr('Une version plus récente existe. Relis-la avant d’envoyer tes remarques.'));
     const text = remarks.map((c, i) => `${i + 1}. Passage : « ${c.quote} »\n   Remarque : ${c.comment}`).join('\n\n');
-    return this.draft(projectId, type, `Remarques sur la version ${number}, à appliquer toutes :\n\n${text}`, remarks.map((c) => c.id));
+    return this.draft(projectId, type, tr`Remarques sur la version ${number}, à appliquer toutes :\n\n${text}`, remarks.map((c) => c.id));
   }
 
   private refuseWithoutFacts(projectId: string) {
     const confirmed = this.context.items(projectId).some((i) => i.status === 'confirmed' && i.kind !== 'question') || !!this.db.sql.prepare("SELECT 1 FROM recaps WHERE project_id = ? AND status = 'confirmed'").get(projectId);
     const prdApproved = this.detail(projectId, 'prd').versions.some((v) => v.status === 'Approved');
-    if (!confirmed && !prdApproved) throw new ConflictException('Atlas rédige à partir de ce que tu as validé. Confirme d’abord au moins une décision dans le chat.');
+    if (!confirmed && !prdApproved) throw new ConflictException(tr('Atlas rédige à partir de ce que tu as validé. Confirme d’abord au moins une décision dans le chat.'));
   }
 
   draft(projectId: string, type: DocumentType, instructions: string, comments: number[] = []): DocumentDetail {
@@ -278,7 +275,7 @@ export class Documents {
   };
 
   private refuseWhileWriting(run: Run | null) {
-    if (run && isActive(run.status)) throw new ConflictException('Atlas rédige ce document. Attends la fin ou arrête la rédaction.');
+    if (run && isActive(run.status)) throw new ConflictException(tr('Atlas rédige ce document. Attends la fin ou arrête la rédaction.'));
   }
 
   /** Adds a draft; the version that was still open becomes Superseded, the approved one stays in force. */

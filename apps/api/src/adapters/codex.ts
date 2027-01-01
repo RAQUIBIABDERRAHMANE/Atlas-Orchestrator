@@ -1,7 +1,7 @@
 import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
-import type { AgentModel, Diagnostic } from '@atlas/shared';
+import { type AgentCapability, type AgentModel, type Diagnostic, tr } from '@atlas/shared';
 import type { Sandbox } from '../checks.js';
 import { asCommand, capture, childEnv, type Command } from '../processes.js';
 import { type Adapter, atLeast, list, LOGIN, obj, QUOTA, str, versionOf } from './types.js';
@@ -45,7 +45,7 @@ export function codexSandbox(cli: Command): Sandbox {
   return {
     wrap,
     async prove(): Promise<Diagnostic> {
-      const label = 'Isolation';
+      const label = tr('Isolation');
       const dir = mkdtempSync(path.join(tmpdir(), 'atlas-canary-'));
       const [inside, outside] = [mkdtempSync(path.join(dir, 'in-')), mkdtempSync(path.join(dir, 'out-'))];
       try {
@@ -54,11 +54,11 @@ export function codexSandbox(cli: Command): Sandbox {
         writeFileSync(path.join(inside, 'canary.cjs'), CANARY);
         const { stdout, stderr } = await capture(wrap(inside, { command: process.execPath, args: ['canary.cjs', secret, path.join(outside, 'w.txt'), homedir()] }), { cwd: inside, timeoutMs: 20_000 });
         const found = /CANARY(\{.*\})/.exec(stdout)?.[1];
-        if (!found) return { label, ok: false, detail: `Le bac à sable n’a pas démarré : ${(stderr || stdout).trim().slice(0, 300) || 'aucune réponse'}` };
+        if (!found) return { label, ok: false, detail: tr`Le bac à sable n’a pas démarré : ${(stderr || stdout).trim().slice(0, 300) || tr('aucune réponse')}` };
         const { read, write, home, inside: works } = JSON.parse(found) as Record<string, boolean>;
-        if (read || write || home) return { label, ok: false, detail: 'Le bac à sable a laissé passer un accès hors du dossier de travail. Codex reste désactivé.' };
-        if (!works) return { label, ok: false, detail: 'Le bac à sable empêche d’écrire dans le dossier de travail.' };
-        return { label, ok: true, detail: 'Vérifiée : aucune lecture ni écriture hors du dossier de travail.' };
+        if (read || write || home) return { label, ok: false, detail: tr('Le bac à sable a laissé passer un accès hors du dossier de travail. Codex reste désactivé.') };
+        if (!works) return { label, ok: false, detail: tr('Le bac à sable empêche d’écrire dans le dossier de travail.') };
+        return { label, ok: true, detail: tr('Vérifiée : aucune lecture ni écriture hors du dossier de travail.') };
       } finally {
         rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       }
@@ -85,31 +85,33 @@ export function codexAdapter(cli: Command): Adapter {
     name: 'Codex',
     minimumVersion: MINIMUM,
     testedVersion: '0.180.0',
-    capabilities: [
-      { label: 'Choix du modèle', support: 'yes', detail: 'Un nom inconnu est refusé, mais Codex ne dit pas quel modèle a répondu.' },
-      { label: 'Choix de l’effort', support: 'unknown', detail: 'Demandé à Codex, qui ne confirme pas le niveau appliqué.' },
-      { label: 'Suivi en direct', support: 'yes', detail: 'Messages, commandes et fichiers.' },
-      { label: 'Signal de fin', support: 'yes', detail: 'Sans ce signal, le résultat est « incertain ».' },
-      { label: 'Arrêt', support: 'yes', detail: 'Le programme et ceux qu’il a lancés sont arrêtés.' },
-      { label: 'Commandes', support: 'yes', detail: 'Sans te demander : elles restent dans le bac à sable, et Codex ne sait pas poser la question à Atlas. Git n’y fonctionne pas.' },
-      { label: 'Internet', support: 'no', detail: 'Coupé : il ne peut pas installer de paquets. Utilise la commande de préparation du projet.' },
-      { label: 'Isolation par le système', support: 'yes', detail: 'Testée à chaque vérification.' },
-    ],
-    containment: 'Windows l’isole : il ne lit et n’écrit que dans sa copie de travail, sans Internet. Cette isolation est testée à chaque vérification.',
+    get capabilities() {
+      return [
+      { label: tr('Choix du modèle'), support: 'yes', detail: tr('Un nom inconnu est refusé, mais Codex ne dit pas quel modèle a répondu.') },
+      { label: tr('Choix de l’effort'), support: 'unknown', detail: tr('Demandé à Codex, qui ne confirme pas le niveau appliqué.') },
+      { label: tr('Suivi en direct'), support: 'yes', detail: tr('Messages, commandes et fichiers.') },
+      { label: tr('Signal de fin'), support: 'yes', detail: tr('Sans ce signal, le résultat est « incertain ».') },
+      { label: tr('Arrêt'), support: 'yes', detail: tr('Le programme et ceux qu’il a lancés sont arrêtés.') },
+      { label: tr('Commandes'), support: 'yes', detail: tr('Sans te demander : elles restent dans le bac à sable, et Codex ne sait pas poser la question à Atlas. Git n’y fonctionne pas.') },
+      { label: 'Internet', support: 'no', detail: tr('Coupé : il ne peut pas installer de paquets. Utilise la commande de préparation du projet.') },
+      { label: tr('Isolation par le système'), support: 'yes', detail: tr('Testée à chaque vérification.') },
+      ] satisfies AgentCapability[];
+    },
+    get containment() { return tr('Windows l’isole : il ne lit et n’écrit que dans sa copie de travail, sans Internet. Cette isolation est testée à chaque vérification.'); },
     rules: 'Tu peux lire et modifier les fichiers de ce dossier et lancer des commandes. Tu n’as pas Internet, et Git ne fonctionne pas ici : n’essaie pas de l’utiliser. PowerShell bloque ici les scripts .ps1 : écris « npm.cmd » et « npx.cmd » au lieu de « npm » et « npx ».',
 
     async check() {
       const v = await run(['--version']);
       const version = versionOf(v.stdout);
       const executable = cli.args[0] ?? cli.command;
-      if (v.problem || !version) return { ready: false, version: null, executable, models: [], diagnostics: [{ label: 'Installé', ok: false, detail: 'Codex est introuvable sur ce PC.' }] };
+      if (v.problem || !version) return { ready: false, version: null, executable, models: [], diagnostics: [{ label: tr('Installé'), ok: false, detail: tr('Codex est introuvable sur ce PC.') }] };
       const recent = atLeast(version, MINIMUM);
       const [login, box, known] = await Promise.all([run(['login', 'status']), sandbox.prove(), models()]);
       const loggedIn = login.code === 0;
       const diagnostics = [
-        { label: 'Installé', ok: true, detail: `Version ${version}` },
-        { label: 'Version', ok: recent, detail: recent ? `Au moins ${MINIMUM}.` : `Version ${MINIMUM} ou plus récente nécessaire.` },
-        { label: 'Connexion', ok: loggedIn, detail: loggedIn ? 'Connecté.' : 'Lance « codex login » dans un terminal.' },
+        { label: tr('Installé'), ok: true, detail: tr`Version ${version}` },
+        { label: tr('Version'), ok: recent, detail: recent ? tr`Au moins ${MINIMUM}.` : tr`Version ${MINIMUM} ou plus récente nécessaire.` },
+        { label: tr('Connexion'), ok: loggedIn, detail: loggedIn ? tr('Connecté.') : tr('Lance « codex login » dans un terminal.') },
         box,
       ];
       return { ready: diagnostics.every((d) => d.ok), version, executable, diagnostics, models: known };
@@ -141,8 +143,8 @@ export function codexAdapter(cli: Command): Adapter {
             if (failed && /access (?:to the path .* )?is denied|EPERM|EACCES|permission denied/i.test(text)) return [{ type: 'refusal', text: `${str(item.command)}\n${text}` }];
             return text ? [{ type: 'event', event: failed ? 'error' : 'output', text }] : [];
           }
-          if (item.type === 'file_change') return list(item.changes).map((c) => ({ type: 'event', event: item.status === 'failed' ? 'error' : 'file', text: `${{ add: 'Écriture', delete: 'Suppression' }[str(c.kind)] ?? 'Modification'} : ${str(c.path)}` }));
-          if (item.type === 'mcp_tool_call') return [{ type: 'unsafe', reason: 'Codex a utilisé un serveur externe qu’Atlas n’a pas autorisé. Session arrêtée par sécurité.' }];
+          if (item.type === 'file_change') return list(item.changes).map((c) => ({ type: 'event', event: item.status === 'failed' ? 'error' : 'file', text: `${{ add: tr('Écriture'), delete: tr('Suppression') }[str(c.kind)] ?? tr('Modification')} : ${str(c.path)}` }));
+          if (item.type === 'mcp_tool_call') return [{ type: 'unsafe', reason: tr('Codex a utilisé un serveur externe qu’Atlas n’a pas autorisé. Session arrêtée par sécurité.') }];
           if (item.type === 'error') return [{ type: 'event', event: 'error', text: str(item.message) }];
           return [];
         }
@@ -155,7 +157,7 @@ export function codexAdapter(cli: Command): Adapter {
           const detail = str(obj(e.error).message);
           return [
             ...(QUOTA.test(detail) ? [{ type: 'quota' as const, until: retryAt(detail), text: detail }] : []),
-            { type: 'end', ok: false, summary: null, usage: null, error: LOGIN.test(detail) ? 'Codex n’est pas connecté. Lance « codex login » dans un terminal, puis relance.' : detail || 'Codex a signalé une erreur.', hopeless: LOGIN.test(detail) },
+            { type: 'end', ok: false, summary: null, usage: null, error: LOGIN.test(detail) ? tr('Codex n’est pas connecté. Lance « codex login » dans un terminal, puis relance.') : detail || tr('Codex a signalé une erreur.'), hopeless: LOGIN.test(detail) },
           ];
         }
         return [];

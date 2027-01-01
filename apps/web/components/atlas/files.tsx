@@ -1,5 +1,5 @@
 'use client';
-import { type Attachment, MAX_FILES, type Plan, type Task } from '@atlas/shared';
+import { type Attachment, locale, MAX_FILES, type Plan, type Task, tr } from '@atlas/shared';
 import { RiAttachment2, RiCloseLine, RiErrorWarningLine, RiFilePdf2Line, RiFileTextLine } from '@remixicon/react';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { IconButton } from '@/components/atlas/icon-button';
@@ -16,7 +16,7 @@ import { cx } from '@/utils/cx';
 
 const isImage = (f: Attachment) => f.type.startsWith('image/');
 const urlOf = (f: Attachment) => `/api/files/${f.id}`;
-const sizeOf = (bytes: number) => (bytes < 1024 ? `${bytes} o` : bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} Ko` : `${(bytes / 1024 / 1024).toLocaleString('fr', { maximumFractionDigits: 1 })} Mo`);
+const sizeOf = (bytes: number) => (bytes < 1024 ? tr`${bytes} o` : bytes < 1024 * 1024 ? tr`${Math.round(bytes / 1024)} Ko` : tr`${(bytes / 1024 / 1024).toLocaleString(locale(), { maximumFractionDigits: 1 })} Mo`);
 
 /** One file. A press opens it in a new tab. The picture keeps its place while it loads. */
 function Tile({ file, small, children }: { file: Attachment; small?: boolean; children?: ReactNode }) {
@@ -43,12 +43,12 @@ function Tile({ file, small, children }: { file: Attachment; small?: boolean; ch
 }
 
 const Secrets = ({ files }: { files: Attachment[] }) => {
-  const risky = files.filter((f) => f.secret).map((f) => `« ${f.name} »`);
+  const risky = files.filter((f) => f.secret).map((f) => tr`« ${f.name} »`);
   if (!risky.length) return null;
   return (
     <p role="alert" className="flex items-start gap-1.5 text-caption-1-medium text-text-error-primary">
       <RiErrorWarningLine aria-hidden className="size-4 shrink-0" />
-      {risky.join(', ')} semble{risky.length > 1 ? 'nt' : ''} contenir un mot de passe ou une clé. Atlas n’en masque qu’une partie : retire ce fichier si tu n’es pas sûr.
+      {tr`${risky.join(', ')} semble${risky.length > 1 ? 'nt' : ''} contenir un mot de passe ou une clé. Atlas n’en masque qu’une partie : retire ce fichier si tu n’es pas sûr.`}
     </p>
   );
 };
@@ -63,7 +63,7 @@ export function PickFiles({ label, disabled, onPick, iconOnly }: { label: string
         type="file"
         multiple
         hidden
-        aria-label={`${label} (fenêtre du PC)`}
+        aria-label={tr`${label} (fenêtre du PC)`}
         onChange={(e) => {
           onPick([...(e.target.files ?? [])]);
           e.target.value = ''; // the same file can be chosen again
@@ -93,7 +93,7 @@ export function useDrafts(projectId: string) {
   const add = useCallback(
     (files: File[]) => {
       const room = Math.max(0, MAX_FILES - taken.current);
-      setNotice(files.length > room ? `${MAX_FILES} fichiers au maximum par message.` : '');
+      setNotice(files.length > room ? tr`${MAX_FILES} fichiers au maximum par message.` : '');
       for (const file of files.slice(0, room)) {
         const key = next.current++;
         taken.current++;
@@ -119,9 +119,9 @@ export function Drafts({ drafts, notice, remove, ready }: ReturnType<typeof useD
   return (
     <div className="flex flex-col gap-2">
       {drafts.length > 0 && (
-        <ul aria-label="Fichiers à envoyer" className="flex flex-wrap gap-2">
+        <ul aria-label={tr('Fichiers à envoyer')} className="flex flex-wrap gap-2">
           {drafts.map((d) => {
-            const cross = <IconButton label={`Retirer ${d.name}`} icon={RiCloseLine} onClick={() => remove(d)} />;
+            const cross = <IconButton label={tr`Retirer ${d.name}`} icon={RiCloseLine} onClick={() => remove(d)} />;
             return (
               <li key={d.key} className="enter-item max-w-full">
                 {d.file ? (
@@ -133,7 +133,7 @@ export function Drafts({ drafts, notice, remove, ready }: ReturnType<typeof useD
                     <span className="flex size-10 shrink-0 items-center justify-center rounded-lg bg-background-secondary-default">{d.error ? <RiErrorWarningLine aria-hidden className="size-5 text-foreground-icon-error" /> : <SpinnerGlyph className="size-5" />}</span>
                     <span className="min-w-0">
                       <span className="block max-w-64 truncate text-body-2-medium">{d.name}</span>
-                      <span className={cx('block max-w-72 text-caption-1-regular', d.error ? 'text-text-error-primary' : 'text-text-secondary')}>{d.error ?? 'Ajout…'}</span>
+                      <span className={cx('block max-w-72 text-caption-1-regular', d.error ? 'text-text-error-primary' : 'text-text-secondary')}>{d.error ?? tr('Ajout…')}</span>
                     </span>
                     {cross}
                   </div>
@@ -198,7 +198,7 @@ function AttachDialog({ projectId, files, onClose }: { projectId: string; files:
     setError('');
     try {
       await api('POST', `/projects/${projectId}/files/attach`, { files: chosen, tasks });
-      toast(tasks.length > 1 ? `Joint à ${tasks.length} tâches` : 'Joint à la tâche', { status: 'success' });
+      toast(tasks.length > 1 ? tr`Joint à ${tasks.length} tâches` : tr('Joint à la tâche'), { status: 'success' });
       onClose();
     } catch (e) {
       setError(messageOf(e));
@@ -207,12 +207,12 @@ function AttachDialog({ projectId, files, onClose }: { projectId: string; files:
   };
   return (
     <Modal isOpen onOpenChange={(on) => !on && onClose()}>
-      <ModalHeader title="Joindre à une tâche" description="L’agent reçoit ces fichiers à sa prochaine exécution. Ils n’entrent pas dans le projet." closeLabel="Fermer" />
+      <ModalHeader title={tr('Joindre à une tâche')} description={tr('L’agent reçoit ces fichiers à sa prochaine exécution. Ils n’entrent pas dans le projet.')} closeLabel={tr('Fermer')} />
       <ModalBody>
         <div className="flex flex-col gap-5 pb-2">
           {files.length > 1 && (
             <fieldset className="flex flex-col gap-2">
-              <legend className="mb-2 text-body-medium">Fichiers</legend>
+              <legend className="mb-2 text-body-medium">{tr('Fichiers')}</legend>
               {files.map((f) => (
                 <Checkbox key={f.id} isSelected={chosen.includes(f.id)} onChange={(on) => setChosen((c) => toggled(c, f.id, on))}>
                   {f.name}
@@ -223,10 +223,10 @@ function AttachDialog({ projectId, files, onClose }: { projectId: string; files:
           <Loaded {...plan}>
             {({ tasks: all }) => {
               const open = all.filter((t: Task) => t.status !== 'Done' && t.status !== 'Cancelled');
-              if (!open.length) return <p className="text-body-regular text-text-secondary">Aucune tâche ouverte dans ce projet pour l’instant.</p>;
+              if (!open.length) return <p className="text-body-regular text-text-secondary">{tr('Aucune tâche ouverte dans ce projet pour l’instant.')}</p>;
               return (
                 <fieldset className="flex flex-col gap-2">
-                  <legend className="mb-2 text-body-medium">Tâches</legend>
+                  <legend className="mb-2 text-body-medium">{tr('Tâches')}</legend>
                   {open.map((t) => (
                     <Checkbox key={t.id} isSelected={tasks.includes(t.id)} onChange={(on) => setTasks((c) => toggled(c, t.id, on))}>
                       T-{t.number} {t.title}
@@ -241,10 +241,10 @@ function AttachDialog({ projectId, files, onClose }: { projectId: string; files:
       </ModalBody>
       <ModalFooter>
         <Button variant="secondary" onClick={onClose}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button disabled={saving || !tasks.length || !chosen.length} onClick={() => void save()}>
-          Joindre
+          {tr('Joindre')}
         </Button>
       </ModalFooter>
     </Modal>
@@ -257,7 +257,7 @@ export function MessageFiles({ projectId, files, readOnly }: { projectId: string
   if (!files.length) return null;
   return (
     <div className="mt-2 flex max-w-[85%] flex-col items-end gap-1.5">
-      <ul aria-label="Fichiers joints" className="flex flex-wrap justify-end gap-2">
+      <ul aria-label={tr('Fichiers joints')} className="flex flex-wrap justify-end gap-2">
         {files.map((f) => (
           <li key={f.id} className="max-w-full">
             <Tile file={f} />
@@ -266,7 +266,7 @@ export function MessageFiles({ projectId, files, readOnly }: { projectId: string
       </ul>
       {!readOnly && (
         <button type="button" onClick={() => setOpen(true)} className={`${TEXT_LINK} text-caption-1-medium text-text-secondary`}>
-          Joindre à une tâche
+          {tr('Joindre à une tâche')}
         </button>
       )}
       {open && <AttachDialog projectId={projectId} files={files} onClose={() => setOpen(false)} />}
@@ -284,7 +284,7 @@ export function TaskFiles({ projectId, taskId, readOnly }: { projectId: string; 
     try {
       await work();
     } catch (e) {
-      toast('Fichiers non modifiés', { status: 'error', description: messageOf(e) });
+      toast(tr('Fichiers non modifiés'), { status: 'error', description: messageOf(e) });
     }
     setBusy(false);
     await files.reload();
@@ -296,23 +296,23 @@ export function TaskFiles({ projectId, taskId, readOnly }: { projectId: string; 
     });
   if (readOnly && !files.data?.length) return null;
   return (
-    <Panel title="Fichiers joints" className="mb-6" action={readOnly ? undefined : <PickFiles label="Ajouter un fichier" disabled={busy} onPick={add} />}>
+    <Panel title={tr('Fichiers joints')} className="mb-6" action={readOnly ? undefined : <PickFiles label={tr('Ajouter un fichier')} disabled={busy} onPick={add} />}>
       <Loaded {...files}>
         {(all) => (
           <div className="flex flex-col gap-3">
             {all.length > 0 && (
-              <ul aria-label="Fichiers de la tâche" className="flex flex-wrap gap-2">
+              <ul aria-label={tr('Fichiers de la tâche')} className="flex flex-wrap gap-2">
                 {all.map((f) => (
                   <li key={f.id} className="max-w-full">
                     <Tile file={f} small>
-                      {!readOnly && <IconButton label={`Retirer ${f.name}`} icon={RiCloseLine} disabled={busy} onClick={() => void act(() => api('DELETE', `/tasks/${taskId}/files/${f.id}`))} />}
+                      {!readOnly && <IconButton label={tr`Retirer ${f.name}`} icon={RiCloseLine} disabled={busy} onClick={() => void act(() => api('DELETE', `/tasks/${taskId}/files/${f.id}`))} />}
                     </Tile>
                   </li>
                 ))}
               </ul>
             )}
             <Secrets files={all} />
-            <p className="text-body-2-regular text-text-secondary">{all.length ? 'L’agent les reçoit à chaque nouvelle exécution. Ils n’entrent pas dans le projet.' : 'Une maquette, une erreur, un document : l’agent les verra en même temps que la tâche.'}</p>
+            <p className="text-body-2-regular text-text-secondary">{all.length ? tr('L’agent les reçoit à chaque nouvelle exécution. Ils n’entrent pas dans le projet.') : tr('Une maquette, une erreur, un document : l’agent les verra en même temps que la tâche.')}</p>
           </div>
         )}
       </Loaded>

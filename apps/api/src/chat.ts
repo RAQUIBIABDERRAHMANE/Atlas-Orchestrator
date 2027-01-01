@@ -1,9 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import {
-  answerQuestionsSchema, confirmItemsSchema, confirmRecapSchema, type Recap, type Conversation, type ConversationDetail, decideItemSchema, type DiscoveryItem, DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentType, isActive, ITEM_KINDS,
-  type Message, type MessageHit, renameSchema, type Run, searchSchema, sendMessageSchema,
-} from '@atlas/shared';
+import { answerQuestionsSchema, confirmItemsSchema, confirmRecapSchema, type Conversation, type ConversationDetail, decideItemSchema, type DiscoveryItem, DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentType, inAnyLanguage, isActive, ITEM_KINDS, later, type Message, type MessageHit, type Recap, renameSchema, type Run, searchSchema, sendMessageSchema, tr } from '@atlas/shared';
 import { z } from 'zod';
 import { Attachments, FILE_NAMES } from './attachments.js';
 import { Audit, changes } from './audit.js';
@@ -36,7 +33,7 @@ Le propriétaire peut joindre des fichiers. <fichiers_joints> les liste et donne
 ${DATA_RULE}`;
 
 const CONVERSATION = 'SELECT c.*, p.name AS project_name FROM conversations c JOIN projects p ON p.id = c.project_id';
-const NEW_TITLE = 'Nouvelle conversation';
+const NEW_TITLE = later('Nouvelle conversation');
 
 type Row = Record<string, unknown>;
 const toConversation = (r: Row): Conversation => ({
@@ -70,7 +67,7 @@ export class Chat {
     this.projects.getOpen(projectId);
     const id = randomUUID();
     const now = new Date().toISOString();
-    this.db.sql.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run(id, projectId, NEW_TITLE, now, now);
+    this.db.sql.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run(id, projectId, tr(NEW_TITLE), now, now);
     return this.conversation(id);
   }
 
@@ -113,7 +110,7 @@ export class Chat {
       const now = new Date().toISOString();
       const lines = answers.map(({ id: item, answer }) => {
         const question = this.waiting(projectId, item);
-        if (question.kind !== 'question') throw new ConflictException('Cet élément n’est pas une question. Recharge la page.');
+        if (question.kind !== 'question') throw new ConflictException(tr('Cet élément n’est pas une question. Recharge la page.'));
         this.settle(question, { kind: 'decision', text: `${question.text} ${answer}`, status: 'confirmed' }, projectId, now);
         return `${question.text}\n→ ${answer}`;
       });
@@ -128,12 +125,12 @@ export class Chat {
     const conversation = this.conversation(id);
     this.projects.getOpen(conversation.projectId);
     const last = this.runs.latest({ conversationId: id });
-    if (last && isActive(last.status)) throw new ConflictException('Atlas répond déjà dans cette conversation.');
+    if (last && isActive(last.status)) throw new ConflictException(tr('Atlas répond déjà dans cette conversation.'));
     const now = new Date().toISOString();
     const { lastInsertRowid } = this.db.sql.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'owner', ?, ?)").run(id, content, now);
     this.attachments.link(Number(lastInsertRowid), conversation.projectId, files);
     const line = (content || (this.attachments.ofMessages(id).get(Number(lastInsertRowid))?.[0]?.name ?? '')).replace(/\s+/g, ' ');
-    const title = conversation.title === NEW_TITLE ? (line.length > 70 ? `${line.slice(0, 69)}…` : line) : conversation.title;
+    const title = inAnyLanguage(NEW_TITLE).includes(conversation.title) ? (line.length > 70 ? `${line.slice(0, 69)}…` : line) : conversation.title;
     this.db.sql.prepare('UPDATE conversations SET title = ?, updated_at = ? WHERE id = ?').run(title, now, id);
     this.runs.enqueue({ kind: 'chat', projectId: conversation.projectId, conversationId: id, messageId: Number(lastInsertRowid) }, now);
   }
@@ -168,7 +165,7 @@ export class Chat {
   decide(id: number, input: z.output<typeof decideItemSchema>): DiscoveryItem {
     return this.db.transaction(() => {
       const row = this.db.sql.prepare('SELECT project_id FROM discovery_items WHERE id = ?').get(id);
-      if (!row) throw new NotFoundException("Cet élément n'existe pas.");
+      if (!row) throw new NotFoundException(tr("Cet élément n'existe pas."));
       const project = this.projects.getOpen(row.project_id as string);
       const current = this.context.items(project.id).find((i) => i.id === id)!;
       const next = { ...current, ...input };
@@ -196,9 +193,9 @@ export class Chat {
   confirmRecap(id: number, items: z.output<typeof confirmRecapSchema>['items']): Recap {
     return this.db.transaction(() => {
       const row = this.db.sql.prepare('SELECT * FROM recaps WHERE id = ?').get(id);
-      if (!row) throw new NotFoundException("Ce récapitulatif n'existe pas.");
+      if (!row) throw new NotFoundException(tr("Ce récapitulatif n'existe pas."));
       const project = this.projects.getOpen(row.project_id as string);
-      if (row.status !== 'proposed') throw new ConflictException('Ce récapitulatif n’attend plus de réponse. Recharge la page.');
+      if (row.status !== 'proposed') throw new ConflictException(tr('Ce récapitulatif n’attend plus de réponse. Recharge la page.'));
       const now = new Date().toISOString();
       this.confirmAll(project.id, items, now);
       this.db.sql.prepare("UPDATE recaps SET status = 'superseded' WHERE project_id = ? AND status = 'confirmed'").run(project.id);
@@ -212,16 +209,16 @@ export class Chat {
   private confirmAll(projectId: string, items: { id: number; text: string }[], now: string) {
     for (const { id, text } of items) {
       const current = this.waiting(projectId, id);
-      if (current.kind === 'question') throw new ConflictException('Une question attend une réponse, pas une confirmation.');
-      if (current.text !== text) throw new ConflictException('Un élément a changé depuis l’affichage. Recharge la page.');
+      if (current.kind === 'question') throw new ConflictException(tr('Une question attend une réponse, pas une confirmation.'));
+      if (current.text !== text) throw new ConflictException(tr('Un élément a changé depuis l’affichage. Recharge la page.'));
       this.settle(current, { ...current, status: 'confirmed' }, projectId, now);
     }
   }
 
   private waiting(projectId: string, id: number): DiscoveryItem {
     const item = this.context.items(projectId).find((i) => i.id === id);
-    if (!item) throw new NotFoundException("Cet élément n'existe pas.");
-    if (item.status !== 'proposed') throw new ConflictException(`Déjà traité : « ${item.text.slice(0, 120)} ». Recharge la page.`);
+    if (!item) throw new NotFoundException(tr("Cet élément n'existe pas."));
+    if (item.status !== 'proposed') throw new ConflictException(tr`Déjà traité : « ${item.text.slice(0, 120)} ». Recharge la page.`);
     return item;
   }
 
@@ -295,7 +292,7 @@ export class Chat {
 
   private conversation(id: string): Conversation {
     const row = this.db.sql.prepare(`${CONVERSATION} WHERE c.id = ?`).get(id);
-    if (!row) throw new NotFoundException("Cette conversation n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Cette conversation n'existe pas."));
     return toConversation(row);
   }
 }

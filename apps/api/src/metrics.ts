@@ -1,12 +1,12 @@
 import { Controller, Get, Inject, Injectable, Query } from '@nestjs/common';
-import { AGENTS, type Dashboard, dashboardQuerySchema, type Metric, type Metrics, type MetricSource, metricsQuerySchema, progressOf, type ProjectStatus, RUNNERS, type Signal, type TaskStatus } from '@atlas/shared';
+import { AGENTS, type Dashboard, dashboardQuerySchema, type Metric, type Metrics, type MetricSource, metricsQuerySchema, plural, progressOf, type ProjectStatus, RUNNERS, type Signal, type TaskStatus, tr } from '@atlas/shared';
 import type { z } from 'zod';
 import { Database } from './database.js';
 import { ZodPipe } from './http.js';
 
 type Row = Record<string, string | number | null>;
 type Group = Metric['groups'][number];
-const AGENT_NAMES: Record<(typeof AGENTS)[number], string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', owner: 'Toi' };
+const AGENT_NAMES: Record<(typeof AGENTS)[number], string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', get owner() { return tr('Toi'); } };
 const APPROVED: TaskStatus[] = ['Todo', 'Ready', 'In Progress', 'Blocked', 'In Review', 'Testing'];
 const time = (iso: unknown) => Date.parse(iso as string);
 const median = (values: number[]) => {
@@ -52,7 +52,7 @@ export class MetricsService {
       "SELECT e.*, t.number, t.title FROM executions e JOIN tasks t ON t.id = e.task_id JOIN projects p ON p.id = e.project_id WHERE ?1 IS NULL AND p.status <> 'Archived' OR e.project_id = ?1 ORDER BY e.created_at",
       projectId,
     );
-    const attempt = (e: Row, ms: number | null = null): MetricSource => ({ kind: 'execution', id: e.id as string, projectId: e.project_id as string, label: `T-${e.number} ${e.title} · tentative ${e.attempt}`, detail: AGENT_NAMES[e.agent as 'claude'], ms });
+    const attempt = (e: Row, ms: number | null = null): MetricSource => ({ kind: 'execution', id: e.id as string, projectId: e.project_id as string, label: tr`T-${e.number} ${e.title} · tentative ${e.attempt}`, detail: AGENT_NAMES[e.agent as 'claude'], ms });
     const ended = executions.filter((e) => e.ended_at && inside(e.ended_at));
     const attempts = (label: string, ...status: string[]): Group => ({ label, sources: ended.filter((e) => status.includes(e.status as string)).map((e) => attempt(e)) });
 
@@ -65,7 +65,7 @@ export class MetricsService {
     const reworked = (t: Row) => {
       const count = executions.filter((e) => e.task_id === t.id).length;
       const refused = reviews.filter((r) => r.task_id === t.id && r.result !== 'Approved').length;
-      return count > 1 || refused ? `${count} tentative${count > 1 ? 's' : ''}${refused ? `, ${refused} revue${refused > 1 ? 's' : ''} demandant une reprise` : ''}` : null;
+      return count > 1 || refused ? `${plural(count, tr('tentative'))}${refused ? tr`, ${refused} {0|revue|revues} demandant une reprise` : ''}` : null;
     };
 
     const blocked = tasks
@@ -88,7 +88,7 @@ export class MetricsService {
         .filter((e) => e.status !== 'Interrupted' && e.status !== 'Unknown')
         .map((e) => attempt(e, (e.ended_at ? time(e.ended_at) : now) - Math.max(time(e.started_at), from))),
     }));
-    const unreliable: Group = { label: 'Non comptées : durée incertaine', sources: ended.filter((e) => e.started_at && (e.status === 'Interrupted' || e.status === 'Unknown')).map((e) => attempt(e)) };
+    const unreliable: Group = { label: tr('Non comptées : durée incertaine'), sources: ended.filter((e) => e.started_at && (e.status === 'Interrupted' || e.status === 'Unknown')).map((e) => attempt(e)) };
     const sum = (groups: Group[]) => groups.flatMap((g) => g.sources).reduce((n, s) => n + (s.ms ?? 0), 0);
 
     const covered = (t: Row) => accepted(t)!.overridden === 0;
@@ -98,17 +98,17 @@ export class MetricsService {
     return {
       since: days ? new Date(from).toISOString() : null,
       metrics: [
-        metric('throughput', 'Tâches terminées', 'Tâches acceptées pendant la période et toujours terminées.', 'count', finished.length, [{ label: 'Terminées', sources: finished.map((t) => taskSource(t)) }]),
-        metric('cycle', 'Durée d’une tâche', 'Médiane du temps entre le premier passage « En cours » et la dernière acceptation. Le temps d’attente est compris.', 'duration', measured.length ? median(measured.map((c) => c.ms!)) : null, [
-          { label: 'Mesurées', sources: measured.map((c) => taskSource(c.t, null, c.ms)) },
-          { label: 'Non mesurées : jamais passées « En cours »', sources: cycles.filter((c) => c.ms === null).map((c) => taskSource(c.t)) },
+        metric('throughput', tr('Tâches terminées'), tr('Tâches acceptées pendant la période et toujours terminées.'), 'count', finished.length, [{ label: tr('Terminées'), sources: finished.map((t) => taskSource(t)) }]),
+        metric('cycle', tr('Durée d’une tâche'), tr('Médiane du temps entre le premier passage « En cours » et la dernière acceptation. Le temps d’attente est compris.'), 'duration', measured.length ? median(measured.map((c) => c.ms!)) : null, [
+          { label: tr('Mesurées'), sources: measured.map((c) => taskSource(c.t, null, c.ms)) },
+          { label: tr('Non mesurées : jamais passées « En cours »'), sources: cycles.filter((c) => c.ms === null).map((c) => taskSource(c.t)) },
         ]),
-        share('success', 'Tentatives réussies', 'Tentatives allées au bout ÷ tentatives ayant un résultat clair. C’est une réussite technique : seule ta revue accepte le travail.', attempts('Allées au bout', 'Completed'), [attempts('En échec', 'Failed'), attempts('Délai dépassé', 'Timed Out')], [attempts('Non comptées : arrêtées', 'Cancelled'), attempts('Non comptées : interrompues ou incertaines', 'Interrupted', 'Unknown')]),
-        share('rework', 'Tâches reprises', 'Tâches ayant demandé plus d’une tentative ou une correction ÷ tâches sur lesquelles un agent a travaillé pendant la période.', { label: 'Reprises', sources: tried.filter((t) => reworked(t)).map((t) => taskSource(t, reworked(t))) }, [{ label: 'Du premier coup, jusqu’ici', sources: tried.filter((t) => !reworked(t)).map((t) => taskSource(t)) }]),
-        metric('blocked', 'Temps bloqué', 'Somme du temps passé « Bloquée » pendant la période, blocages en cours compris.', 'duration', tasks.length ? blocked.reduce((n, b) => n + b.ms, 0) : null, [{ label: 'Tâches bloquées', sources: blocked.map((b) => taskSource(b.t, b.t.status === 'Blocked' ? 'encore bloquée' : null, b.ms)) }]),
-        metric('agents', 'Temps de travail des agents', 'Somme des durées, du démarrage à la fin de chaque tentative. Les tentatives interrompues ou incertaines ne sont pas comptées.', 'duration', total(worked) ? sum(worked) : null, [...worked, unreliable]),
-        metric('stability', 'Changements du plan approuvé', 'Tâches approuvées puis modifiées, annulées ou remises en réserve, et tâches approuvées après coup, depuis la première tentative d’un agent sur le projet.', 'count', plan && total(plan), plan ?? []),
-        share('evidence', 'Tâches terminées avec preuve', 'Tâches terminées avec une revue complète ou une preuve ÷ tâches terminées pendant la période.', { label: 'Avec preuve', sources: finished.filter(covered).map((t) => taskSource(t)) }, [{ label: 'Acceptées malgré un manque', sources: finished.filter((t) => !covered(t)).map((t) => taskSource(t, accepted(t)!.reason as string | null)) }]),
+        share('success', tr('Tentatives réussies'), tr('Tentatives allées au bout ÷ tentatives ayant un résultat clair. C’est une réussite technique : seule ta revue accepte le travail.'), attempts(tr('Allées au bout'), 'Completed'), [attempts(tr('En échec'), 'Failed'), attempts(tr('Délai dépassé'), 'Timed Out')], [attempts(tr('Non comptées : arrêtées'), 'Cancelled'), attempts(tr('Non comptées : interrompues ou incertaines'), 'Interrupted', 'Unknown')]),
+        share('rework', tr('Tâches reprises'), tr('Tâches ayant demandé plus d’une tentative ou une correction ÷ tâches sur lesquelles un agent a travaillé pendant la période.'), { label: tr('Reprises'), sources: tried.filter((t) => reworked(t)).map((t) => taskSource(t, reworked(t))) }, [{ label: tr('Du premier coup, jusqu’ici'), sources: tried.filter((t) => !reworked(t)).map((t) => taskSource(t)) }]),
+        metric('blocked', tr('Temps bloqué'), tr('Somme du temps passé « Bloquée » pendant la période, blocages en cours compris.'), 'duration', tasks.length ? blocked.reduce((n, b) => n + b.ms, 0) : null, [{ label: tr('Tâches bloquées'), sources: blocked.map((b) => taskSource(b.t, b.t.status === 'Blocked' ? tr('encore bloquée') : null, b.ms)) }]),
+        metric('agents', tr('Temps de travail des agents'), tr('Somme des durées, du démarrage à la fin de chaque tentative. Les tentatives interrompues ou incertaines ne sont pas comptées.'), 'duration', total(worked) ? sum(worked) : null, [...worked, unreliable]),
+        metric('stability', tr('Changements du plan approuvé'), tr('Tâches approuvées puis modifiées, annulées ou remises en réserve, et tâches approuvées après coup, depuis la première tentative d’un agent sur le projet.'), 'count', plan && total(plan), plan ?? []),
+        share('evidence', tr('Tâches terminées avec preuve'), tr('Tâches terminées avec une revue complète ou une preuve ÷ tâches terminées pendant la période.'), { label: tr('Avec preuve'), sources: finished.filter(covered).map((t) => taskSource(t)) }, [{ label: tr('Acceptées malgré un manque'), sources: finished.filter((t) => !covered(t)).map((t) => taskSource(t, accepted(t)!.reason as string | null)) }]),
       ],
     };
   }
@@ -125,9 +125,9 @@ export class MetricsService {
         .map((e) => ({ kind: 'task', id: e.object_id as string, projectId: e.project_id as string, label: e.object_label as string, detail: null, ms: null })),
     });
     return [
-      group('Contenu modifié', (before, _, action) => action === 'task.updated' && before.approved === true),
-      group('Annulées ou remises en réserve', (before, after, action) => action === 'task.moved' && APPROVED.includes(before.taskStatus as TaskStatus) && (after.taskStatus === 'Cancelled' || after.taskStatus === 'Backlog')),
-      group('Approuvées après coup', (_, __, action) => action === 'task.approved'),
+      group(tr('Contenu modifié'), (before, _, action) => action === 'task.updated' && before.approved === true),
+      group(tr('Annulées ou remises en réserve'), (before, after, action) => action === 'task.moved' && APPROVED.includes(before.taskStatus as TaskStatus) && (after.taskStatus === 'Cancelled' || after.taskStatus === 'Backlog')),
+      group(tr('Approuvées après coup'), (_, __, action) => action === 'task.approved'),
     ];
   }
 
@@ -143,18 +143,18 @@ export class MetricsService {
     const signals: Signal[] = [];
     const open = tasks.filter((t) => t.status !== 'Done' && t.status !== 'Cancelled');
     for (const t of open) {
-      if (t.status === 'Blocked') signals.push({ kind: 'blocked', text: `Bloquée : ${t.blocked_reason}`, source: of(t) });
+      if (t.status === 'Blocked') signals.push({ kind: 'blocked', text: tr`Bloquée : ${t.blocked_reason}`, source: of(t) });
       // Only the latest result of each check, on the latest commit checked.
       const checks = this.db.sql.prepare('SELECT name, status FROM check_runs c WHERE preview = 0 AND task_id = ?1 AND commit_hash = (SELECT commit_hash FROM check_runs WHERE preview = 0 AND task_id = ?1 ORDER BY rowid DESC LIMIT 1) AND rowid = (SELECT max(rowid) FROM check_runs x WHERE x.preview = 0 AND x.task_id = ?1 AND x.commit_hash = c.commit_hash AND x.name = c.name)').all(t.id!);
       const failed = checks.filter((c) => c.status === 'Failed' || c.status === 'Timed Out').map((c) => c.name);
-      if (failed.length) signals.push({ kind: 'check', text: `Vérification en échec : ${failed.join(', ')}`, source: of(t) });
+      if (failed.length) signals.push({ kind: 'check', text: tr`Vérification en échec : ${failed.join(', ')}`, source: of(t) });
       const review = this.db.sql.prepare('SELECT result FROM reviews WHERE task_id = ? ORDER BY number DESC LIMIT 1').get(t.id!);
-      if (review) signals.push({ kind: 'review', text: review.result === 'Rejected' ? 'Travail refusé à la dernière revue' : review.result === 'Approved' ? 'Rouverte après avoir été acceptée' : 'Corrections demandées à la dernière revue', source: of(t) });
+      if (review) signals.push({ kind: 'review', text: review.result === 'Rejected' ? tr('Travail refusé à la dernière revue') : review.result === 'Approved' ? tr('Rouverte après avoir été acceptée') : tr('Corrections demandées à la dernière revue'), source: of(t) });
       const last = this.db.sql.prepare('SELECT status FROM executions WHERE task_id = ? ORDER BY attempt DESC LIMIT 1').get(t.id!);
-      if (last?.status === 'Unknown') signals.push({ kind: 'uncertain', text: 'Le résultat de la dernière tentative est incertain', source: of(t) });
-      if (t.risk === 'high' && t.approved_at) signals.push({ kind: 'risk', text: 'Tâche à risque élevé, encore ouverte', source: of(t) });
+      if (last?.status === 'Unknown') signals.push({ kind: 'uncertain', text: tr('Le résultat de la dernière tentative est incertain'), source: of(t) });
+      if (t.risk === 'high' && t.approved_at) signals.push({ kind: 'risk', text: tr('Tâche à risque élevé, encore ouverte'), source: of(t) });
     }
-    for (const m of milestones) if (m.targetDate && m.targetDate < today() && m.done < m.total) signals.push({ kind: 'late', text: `Date dépassée : ${m.total - m.done} tâche${m.total - m.done > 1 ? 's' : ''} à finir`, source: { kind: 'milestone', id: m.id, projectId: m.projectId, label: m.title, detail: projectId ? null : m.projectName, ms: null } });
+    for (const m of milestones) if (m.targetDate && m.targetDate < today() && m.done < m.total) signals.push({ kind: 'late', text: tr`Date dépassée : ${m.total - m.done} {0|tâche|tâches} à finir`, source: { kind: 'milestone', id: m.id, projectId: m.projectId, label: m.title, detail: projectId ? null : m.projectName, ms: null } });
     const order: Signal['kind'][] = ['blocked', 'check', 'uncertain', 'review', 'late', 'risk'];
     return {
       projects: projects.map((p) => ({ id: p.id as string, name: p.name as string, status: p.status as ProjectStatus, ...progressOf(tasks.filter((t) => t.project_id === p.id)) })),

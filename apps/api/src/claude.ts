@@ -3,7 +3,7 @@ import { existsSync, mkdirSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { z } from 'zod';
-import type { RunStatus } from '@atlas/shared';
+import { later, type RunStatus, tr } from '@atlas/shared';
 import { asCommand, childEnv, type Command, killTree } from './processes.js';
 import { ADDED } from './adapters/claude.js';
 import { type Block, claudeUsage, CREDITS_HINT, needsCredits, userMessage } from './adapters/types.js';
@@ -29,7 +29,7 @@ export interface ClaudeRequest<T extends z.ZodType> {
 export type ClaudeResult<T> = { ok: true; output: T; model: string | null; usage: Record<string, unknown> | null } | { ok: false; status: Exclude<RunStatus, 'Queued' | 'Running' | 'Completed'>; error: string; model: string | null; usage: Record<string, unknown> | null };
 
 const MAX_OUTPUT = 20_000_000;
-const LOGIN_HINT = 'Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis réessaie.';
+const LOGIN_HINT = later('Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis réessaie.');
 
 /**
  * Asks Claude Code for one structured answer. It gets no tool, no MCP server and no customisation, so whatever
@@ -69,11 +69,11 @@ export class Claude {
         stopped ??= { status, error };
         killTree(child.pid);
       };
-      const onAbort = () => stop('Cancelled', 'Arrêté à ta demande.');
+      const onAbort = () => stop('Cancelled', tr('Arrêté à ta demande.'));
 
       mkdirSync(this.cwd, { recursive: true });
       const child = spawn(this.cli.command, args, { cwd: this.cwd, env: childEnv(), windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'] });
-      const timer = setTimeout(() => stop('Timed Out', `Pas de réponse après ${Math.round(request.timeoutMs / 60_000)} min.`), request.timeoutMs);
+      const timer = setTimeout(() => stop('Timed Out', tr`Pas de réponse après ${Math.round(request.timeoutMs / 60_000)} min.`), request.timeoutMs);
       request.signal.addEventListener('abort', onAbort);
       if (request.signal.aborted) onAbort();
 
@@ -91,12 +91,12 @@ export class Claude {
           model = typeof event.model === 'string' ? event.model : null;
           const tools = Array.isArray(event.tools) ? event.tools.filter((t) => t !== 'StructuredOutput' && t !== ADDED) : ['?'];
           const servers = Array.isArray(event.mcp_servers) ? event.mcp_servers : ['?'];
-          if (tools.length || servers.length) stop('Failed', 'Claude Code a démarré avec des outils alors qu’Atlas n’en autorise aucun ici. Session arrêtée par sécurité.');
+          if (tools.length || servers.length) stop('Failed', tr('Claude Code a démarré avec des outils alors qu’Atlas n’en autorise aucun ici. Session arrêtée par sécurité.'));
         } else if (event.type === 'result') result = event;
       };
       child.stdout.setEncoding('utf8').on('data', (chunk: string) => {
         received += chunk.length;
-        if (received > MAX_OUTPUT) return stop('Failed', 'Réponse trop volumineuse.');
+        if (received > MAX_OUTPUT) return stop('Failed', tr('Réponse trop volumineuse.'));
         const lines = (buffer + chunk).split('\n');
         buffer = lines.pop()!;
         lines.forEach(onLine);
@@ -104,17 +104,17 @@ export class Claude {
       child.stderr.setEncoding('utf8').on('data', (chunk: string) => (stderr = (stderr + chunk).slice(-4000)));
       child.stdin.on('error', () => {}); // the process may exit before reading its input
       child.stdin.end(files.length ? `${userMessage(request.prompt, files)}\n` : request.prompt);
-      child.on('error', (e: NodeJS.ErrnoException) => fail('Failed', e.code === 'ENOENT' ? 'Claude Code est introuvable sur ce PC.' : e.message));
+      child.on('error', (e: NodeJS.ErrnoException) => fail('Failed', e.code === 'ENOENT' ? tr('Claude Code est introuvable sur ce PC.') : e.message));
       child.on('close', (code) => {
         if (stopped) return fail(stopped.status, stopped.error);
         if (buffer.trim()) onLine(buffer);
         const detail = String(result?.result ?? '') || stderr.trim();
-        const error = /not logged in|\/login|authenticat|invalid api key|oauth/i.test(detail) ? LOGIN_HINT : needsCredits(result?.api_error_code) ? CREDITS_HINT : detail;
+        const error = /not logged in|\/login|authenticat|invalid api key|oauth/i.test(detail) ? tr(LOGIN_HINT) : needsCredits(result?.api_error_code) ? tr(CREDITS_HINT) : detail;
         // `subtype` can say "success" on an error; only is_error counts (phase 0).
-        if (!result) return code === 0 ? fail('Unknown', 'Claude Code s’est terminé sans signal de fin.') : fail('Failed', error || `Claude Code s’est arrêté (code ${code}).`);
-        if (result.is_error !== false) return fail('Failed', error || 'Claude Code a signalé une erreur.');
+        if (!result) return code === 0 ? fail('Unknown', tr('Claude Code s’est terminé sans signal de fin.')) : fail('Failed', error || tr`Claude Code s’est arrêté (code ${code}).`);
+        if (result.is_error !== false) return fail('Failed', error || tr('Claude Code a signalé une erreur.'));
         const parsed = request.output.safeParse(result.structured_output);
-        if (!parsed.success) return fail('Failed', 'La réponse de Claude Code n’a pas la forme attendue. Réessaie.');
+        if (!parsed.success) return fail('Failed', tr('La réponse de Claude Code n’a pas la forme attendue. Réessaie.'));
         finish({ ok: true, output: parsed.data, model, usage: claudeUsage(result) });
       });
     });

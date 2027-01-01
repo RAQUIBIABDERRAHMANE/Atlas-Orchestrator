@@ -1,13 +1,15 @@
-import type { Metadata } from 'next';
+import { later, tr } from '@atlas/shared';
 import { ActivityLog } from '@/components/atlas/activity';
 import { PageHeader, Panel } from '@/components/atlas/ui';
+import { readLanguage, titled } from '@/lib/server-language';
 
-export const metadata: Metadata = { title: 'Journal' };
+export const generateMetadata = titled(later('Journal'));
 
-export default function Journal() {
+export default async function Journal() {
+  await readLanguage();
   return (
     <>
-      <PageHeader title="Journal" />
+      <PageHeader title={tr('Journal')} />
       <Panel>
         <ActivityLog />
       </Panel>

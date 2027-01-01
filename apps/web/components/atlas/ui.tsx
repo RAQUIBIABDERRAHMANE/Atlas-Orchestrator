@@ -1,5 +1,5 @@
 'use client';
-import type { Project, ProjectStatus } from '@atlas/shared';
+import { type Project, type ProjectStatus, tr } from '@atlas/shared';
 import { RiErrorWarningLine, RiFolderWarningLine } from '@remixicon/react';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
@@ -53,12 +53,12 @@ export function Loaded<T>({ data, error, reload, children }: { data: T | undefin
           <RiErrorWarningLine className="size-5 shrink-0 text-foreground-icon-error" />
           <p className="flex-1 text-body-regular">{error.message}</p>
           <Button variant="secondary" size="small" onClick={reload}>
-            Réessayer
+            {tr('Réessayer')}
           </Button>
         </div>
       )}
       {data !== undefined ? children(data) : !error && (
-        <div role="status" aria-label="Chargement" className="py-2">
+        <div role="status" aria-label={tr('Chargement')} className="py-2">
           <SkeletonText lines={4} />
         </div>
       )}

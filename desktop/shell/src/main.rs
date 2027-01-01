@@ -5,6 +5,7 @@ mod config;
 mod engine;
 mod live;
 mod windows_pc;
+mod words;
 
 use std::{
     path::PathBuf,
@@ -22,13 +23,14 @@ use engine::Engine;
 use live::Live;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use windows::Win32::Foundation::RECT;
 use tauri::{
     AppHandle, Manager, RunEvent, State, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, Window, WindowEvent, Wry,
     menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     webview::{Color, NewWindowResponse},
 };
+use windows::Win32::Foundation::RECT;
+use words::say;
 
 const LOADING: &str = "http://tauri.localhost/loading.html";
 /// The smallest shape of the island, in the same units as its page.
@@ -37,8 +39,10 @@ const PILL: (f64, f64) = (220., 48.);
 const ROOM: f64 = 640.;
 
 struct Icon {
+    open: MenuItem<Wry>,
     state: MenuItem<Wry>,
     island: CheckMenuItem<Wry>,
+    quit: MenuItem<Wry>,
 }
 struct Atlas {
     app: AppHandle,
@@ -107,7 +111,8 @@ impl Atlas {
         }
     }
     fn loading(&self, problem: Option<&str>) {
-        self.go(&problem.map_or(LOADING.into(), |p| format!("{LOADING}?problem={}", escape(p))));
+        let start = format!("{LOADING}?lang={}", words::code());
+        self.go(&problem.map_or(start.clone(), |p| format!("{start}&problem={}", escape(p))));
     }
     fn show(self: &Me) {
         if let Some(w) = self.window() {
@@ -145,8 +150,11 @@ impl Atlas {
         if !self.options().told {
             self.keep(|o| o.told = true);
             self.alert(Alert {
-                title: "Atlas reste ouvert près de l’horloge".into(),
-                body: "Les agents continuent. Pour tout arrêter : clic droit sur l’icône d’Atlas, puis « Quitter ».".into(),
+                title: say!("Atlas reste ouvert près de l’horloge", "Atlas stays open near the clock"),
+                body: say!(
+                    "Les agents continuent. Pour tout arrêter : clic droit sur l’icône d’Atlas, puis « Quitter ».",
+                    "The agents go on. To stop everything: right-click the Atlas icon, then “Quit”."
+                ),
                 path: String::new(),
             });
         }
@@ -201,7 +209,11 @@ impl Atlas {
             falls.retain(|at| at.elapsed() < Duration::from_secs(600));
             falls.len() > 3
         };
-        let done = if often { Err("Atlas s’est arrêté plusieurs fois de suite. Ce qui était écrit est conservé.".into()) } else { self.start() };
+        let done = if often {
+            Err(say!("Atlas s’est arrêté plusieurs fois de suite. Ce qui était écrit est conservé.", "Atlas stopped several times in a row. What was written is kept."))
+        } else {
+            self.start()
+        };
         self.opening.store(false, SeqCst);
         if self.leaving.load(SeqCst) {
             return;
@@ -358,23 +370,29 @@ impl Atlas {
         });
     }
     fn draw(&self) {
+        if self.options().language.as_deref() != Some(words::code()) {
+            self.keep(|o| o.language = Some(words::code().into()));
+        }
         let ready = self.ready.load(SeqCst);
         let agents = match self.working.load(SeqCst) {
-            0 => "Aucun agent ne travaille".into(),
-            1 => "1 agent travaille".into(),
-            n => format!("{n} agents travaillent"),
+            0 => say!("Aucun agent ne travaille", "No agent is working"),
+            1 => say!("1 agent travaille", "1 agent is working"),
+            n => say!("{n} agents travaillent", "{n} agents are working"),
         };
-        let state = if ready { agents } else { "Atlas est arrêté".into() };
+        let state = if ready { agents } else { say!("Atlas est arrêté", "Atlas is stopped") };
         let mut tip = format!("{} · {state}", self.config.name);
         if let n @ 1.. = self.waiting.load(SeqCst) {
-            tip += &format!(" · {n} à traiter");
+            tip += &say!(" · {n} à traiter", " · {n} to handle");
         }
         if let Some(tray) = self.app.tray_by_id("atlas") {
             let _ = tray.set_tooltip(Some(tip));
         }
         if let Some(icon) = &*self.icon.lock().unwrap() {
+            let _ = icon.open.set_text(say!("Ouvrir Atlas", "Open Atlas"));
             let _ = icon.state.set_text(state);
+            let _ = icon.island.set_text(say!("Île en haut de l’écran", "Island at the top of the screen"));
             let _ = icon.island.set_checked(self.options().island);
+            let _ = icon.quit.set_text(say!("Quitter", "Quit"));
         }
     }
 
@@ -394,11 +412,12 @@ impl Atlas {
                     .and_then(|x| Some(x["executions"].as_array()?.iter().filter(|e| e["status"] != "Queued").count()))
                     .unwrap_or_default();
                 if busy > 0 {
-                    let who = if busy > 1 { format!("{busy} agents travaillent.") } else { "Un agent travaille.".into() };
+                    let who = if busy > 1 { say!("{busy} agents travaillent.", "{busy} agents are working.") } else { say!("Un agent travaille.", "An agent is working.") };
                     sure = windows_pc::ask(
                         &me.config.name,
-                        &format!(
-                            "{who} Quitter quand même ?\n\nQuitter les arrête. Ce qu’ils ont déjà écrit est conservé, et tu pourras les relancer.\nPour qu’ils continuent, ferme seulement la fenêtre."
+                        &say!(
+                            "{who} Quitter quand même ?\n\nQuitter les arrête. Ce qu’ils ont déjà écrit est conservé, et tu pourras les relancer.\nPour qu’ils continuent, ferme seulement la fenêtre.",
+                            "{who} Quit anyway?\n\nQuitting stops them. What they have already written is kept, and you can run them again.\nTo let them go on, close only the window."
                         ),
                     );
                 }
@@ -558,7 +577,7 @@ fn main() {
             windows_pc::name_alerts(&config.id, &config.name, &here.join("icon.png").to_string_lossy());
             let own = PathBuf::from(std::env::var("LOCALAPPDATA")?).join(&config.name);
             let settings = PathBuf::from(std::env::var("APPDATA")?).join(&config.name);
-            let env = if config.trial {
+            let mut env: Vec<(String, String)> = if config.trial {
                 [("ATLAS_DB_PATH", own.join("data").join("atlas.sqlite")), ("ATLAS_WORKTREES_PATH", own.join("worktrees"))]
                     .map(|(k, v)| (k.into(), v.to_string_lossy().into_owned()))
                     .to_vec()
@@ -566,12 +585,18 @@ fn main() {
                 vec![]
             };
             let options_file = settings.join("options.json");
+            let options = Options::read(&options_file);
+            // The choice of the owner comes from Atlas. Before its first answer: the last one it gave, or the usual one.
+            let usual = std::env::var("ATLAS_LANGUAGE").unwrap_or_else(|_| config.language.clone());
+            words::speak(if usual == "pc" { words::of_the_pc(windows_pc::language()) } else { &usual });
+            env.push(("ATLAS_LANGUAGE".into(), words::code().into()));
+            words::speak(options.language.as_deref().unwrap_or_default());
             let atlas: Me = Arc::new(Atlas {
                 app: app.handle().clone(),
                 engine: Arc::new(Engine::new(here.join("engine"), config.clone(), settings.join("logs"), env)),
                 live: Live::default(),
                 alerts: Mutex::default(),
-                options: Mutex::new(Options::read(&options_file)),
+                options: Mutex::new(options),
                 options_file,
                 browser: own.join("webview"),
                 icon: Mutex::default(),
@@ -610,22 +635,13 @@ fn main() {
 }
 
 fn icon(app: &tauri::App, atlas: &Me) -> tauri::Result<()> {
-    let state = MenuItem::with_id(app, "state", "Atlas démarre…", false, None::<&str>)?;
-    let island = CheckMenuItem::with_id(app, "island", "Île en haut de l’écran", true, atlas.options().island, None::<&str>)?;
+    let state = MenuItem::with_id(app, "state", say!("Atlas démarre…", "Atlas is starting…"), false, None::<&str>)?;
+    let island = CheckMenuItem::with_id(app, "island", say!("Île en haut de l’écran", "Island at the top of the screen"), true, atlas.options().island, None::<&str>)?;
+    let open = MenuItem::with_id(app, "open", say!("Ouvrir Atlas", "Open Atlas"), true, None::<&str>)?;
+    let quit = MenuItem::with_id(app, "quit", say!("Quitter", "Quit"), true, None::<&str>)?;
     let line = || PredefinedMenuItem::separator(app);
-    let menu = Menu::with_items(
-        app,
-        &[
-            &MenuItem::with_id(app, "open", "Ouvrir Atlas", true, None::<&str>)?,
-            &line()?,
-            &state,
-            &line()?,
-            &island,
-            &line()?,
-            &MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?,
-        ],
-    )?;
-    *atlas.icon.lock().unwrap() = Some(Icon { state, island });
+    let menu = Menu::with_items(app, &[&open, &line()?, &state, &line()?, &island, &line()?, &quit])?;
+    *atlas.icon.lock().unwrap() = Some(Icon { open, state, island, quit });
     let (a, b) = (atlas.clone(), atlas.clone());
     TrayIconBuilder::with_id("atlas")
         .icon(app.default_window_icon().expect("an icon").clone())

@@ -1,5 +1,5 @@
 'use client';
-import { PROJECT_STATUSES, type Project, type ProjectStatus } from '@atlas/shared';
+import { type Project, PROJECT_STATUSES, type ProjectStatus, tr } from '@atlas/shared';
 import { RiAddLine, RiSearchLine } from '@remixicon/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useState } from 'react';
@@ -25,7 +25,7 @@ function CreateForm({ close }: { close: () => void }) {
         router.push(`/projects/${project.id}`);
       })}
     >
-      <ModalHeader title="Nouveau projet" closeLabel="Fermer" />
+      <ModalHeader title={tr('Nouveau projet')} closeLabel={tr('Fermer')} />
       <ModalBody>
         <div className="flex flex-col gap-4 pb-2">
           <ProjectFields values={values} onChange={setValues} save={save} />
@@ -34,10 +34,10 @@ function CreateForm({ close }: { close: () => void }) {
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          {save.saving ? 'Création…' : 'Créer le projet'}
+          {save.saving ? tr('Création…') : tr('Créer le projet')}
         </Button>
       </ModalFooter>
     </form>
@@ -57,15 +57,15 @@ function Projects() {
 
   return (
     <>
-      <PageHeader title="Projets">
+      <PageHeader title={tr('Projets')}>
         <Button leadingIcon={RiAddLine} onClick={() => setCreating(true)}>
-          Nouveau projet
+          {tr('Nouveau projet')}
         </Button>
       </PageHeader>
       <div className="mb-4 flex flex-wrap gap-3">
-        <Input className="max-w-80" aria-label="Chercher un projet" placeholder="Chercher un projet" leadingIcon={RiSearchLine} value={search} onChange={setSearch} />
-        <Select className="w-52" aria-label="Filtrer par statut" selectedKey={status} onSelectionChange={(k) => router.replace(k === 'open' ? '/projects' : `/projects?status=${k}`)}>
-          <SelectItem id="open">Tous sauf archivés</SelectItem>
+        <Input className="max-w-80" aria-label={tr('Chercher un projet')} placeholder={tr('Chercher un projet')} leadingIcon={RiSearchLine} value={search} onChange={setSearch} />
+        <Select className="w-52" aria-label={tr('Filtrer par statut')} selectedKey={status} onSelectionChange={(k) => router.replace(k === 'open' ? '/projects' : `/projects?status=${k}`)}>
+          <SelectItem id="open">{tr('Tous sauf archivés')}</SelectItem>
           {PROJECT_STATUSES.map((s) => (
             <SelectItem key={s} id={s}>
               {STATUS[s].label}
@@ -78,7 +78,7 @@ function Projects() {
           {(all) => {
             const shown = all.filter(matches);
             if (shown.length) return <ProjectList projects={shown} />;
-            return <p className="text-body-regular text-text-secondary">{all.length ? 'Aucun projet ne correspond à ces filtres.' : 'Aucun projet pour l’instant. Crée le premier avec « Nouveau projet ».'}</p>;
+            return <p className="text-body-regular text-text-secondary">{all.length ? tr('Aucun projet ne correspond à ces filtres.') : tr('Aucun projet pour l’instant. Crée le premier avec « Nouveau projet ».')}</p>;
           }}
         </Loaded>
       </Panel>

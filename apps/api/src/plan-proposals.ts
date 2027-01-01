@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import { AGENTS, PRIORITIES, RISKS, type Run, SIZES, type Task } from '@atlas/shared';
+import { AGENTS, PRIORITIES, RISKS, type Run, SIZES, type Task, tr } from '@atlas/shared';
 import { z } from 'zod';
 import { block, DATA_RULE, ProjectContext } from './context.js';
 import { findCycle, Planning } from './planning.js';
@@ -81,7 +81,7 @@ export class PlanProposals {
       const project = this.projects.get(run.projectId);
       const old = run.replacesRunId ? this.planning.untouched(project.id, run.replacesRunId).gone : [];
       const { text: material, sources, notices, complete } = await this.context.gather(project, undefined, new Set(old.map((t) => t.id)));
-      if (!complete) throw new RunProblem(`Le plan serait incomplet : ${notices.join(' ')} Raccourcis ce document ou découpe-le.`);
+      if (!complete) throw new RunProblem(tr`Le plan serait incomplet : ${notices.join(' ')} Raccourcis ce document ou découpe-le.`);
       const list = (label: string, titles: { title: string }[]) => titles.map((t) => `- ${label} : ${t.title}`).join('\n');
       const groups = block('plan_actuel', [list('Phase existante', this.planning.milestones(project.id)), list('Épic existant', this.planning.epics(project.id))].filter(Boolean).join('\n'));
       const redo = block('proposition_a_refaire', proposal(old, [...this.planning.milestones(project.id), ...this.planning.epics(project.id)]));
@@ -93,16 +93,16 @@ export class PlanProposals {
       const { projectId, id: runId } = run;
       if (run.replacesRunId) {
         const { gone, kept } = this.planning.untouched(projectId, run.replacesRunId);
-        if (kept.length) throw new RunProblem(`L’ancienne proposition est restée : ${kept.map((t) => `T-${t.number}`).join(', ')} en dépend maintenant.`);
+        if (kept.length) throw new RunProblem(tr`L’ancienne proposition est restée : ${kept.map((t) => `T-${t.number}`).join(', ')} en dépend maintenant.`);
         if (gone.length) this.planning.withdraw(projectId, run.replacesRunId, 'atlas');
       }
       const existing = new Map(this.planning.tasks(projectId).map((t) => [`T-${t.number}`, t.id]));
       const keys = new Map(output.tasks.map((t) => [t.key, t]));
-      const refuse = (why: string) => new RunProblem(`Le plan proposé n’est pas valable : ${why} Relance la proposition.`);
-      if (keys.size !== output.tasks.length) throw refuse('deux tâches ont le même identifiant.');
-      for (const t of output.tasks) for (const d of t.dependsOn) if (!keys.has(d) && !existing.has(d)) throw refuse(`« ${t.title} » dépend d’une tâche inconnue (${d}).`);
+      const refuse = (why: string) => new RunProblem(tr`Le plan proposé n’est pas valable : ${why} Relance la proposition.`);
+      if (keys.size !== output.tasks.length) throw refuse(tr('deux tâches ont le même identifiant.'));
+      for (const t of output.tasks) for (const d of t.dependsOn) if (!keys.has(d) && !existing.has(d)) throw refuse(tr`« ${t.title} » dépend d’une tâche inconnue (${d}).`);
       const cycle = findCycle(new Map(output.tasks.map((t) => [t.key, t.dependsOn.filter((d) => keys.has(d))])));
-      if (cycle) throw refuse(`des dépendances tournent en rond (${cycle.map((k) => `« ${keys.get(k)!.title} »`).join(' → ')}).`);
+      if (cycle) throw refuse(tr`des dépendances tournent en rond (${cycle.map((k) => tr`« ${keys.get(k)!.title} »`).join(' → ')}).`);
 
       const milestones = new Map(this.planning.milestones(projectId).map((m) => [same(m.title), m.id]));
       const epics = new Map(this.planning.epics(projectId).map((e) => [same(e.title), e.id]));
@@ -126,15 +126,15 @@ export class PlanProposals {
         const { key: _, epic, milestone, agentReason, dependsOn, ...rest } = keys.get(key)!;
         const epicId = epics.get(same(epic));
         const milestoneId = milestone.trim() ? milestones.get(same(milestone)) : null;
-        if (!epicId) throw refuse(`l’épic « ${epic} » n’existe pas.`);
-        if (milestoneId === undefined) throw refuse(`la phase « ${milestone} » n’existe pas.`);
+        if (!epicId) throw refuse(tr`l’épic « ${epic} » n’existe pas.`);
+        if (milestoneId === undefined) throw refuse(tr`la phase « ${milestone} » n’existe pas.`);
         const task = this.planning.addTask(projectId, { ...rest, labels: [...new Set(rest.labels)], epicId, milestoneId, dependsOn: [...new Set(dependsOn.map(add))] }, { runId, agentReason });
         ids.set(key, task.id);
         return task.id;
       };
       output.tasks.forEach((t) => add(t.key));
       this.planning.proposeChecks(projectId, runId, output.setupCommand, output.checks);
-      this.planning.record('plan.proposed', 'plan', projectId, 'Plan proposé', projectId, null, { tasksAdded: output.tasks.length, ...added }, 'atlas');
+      this.planning.record('plan.proposed', 'plan', projectId, tr('Plan proposé'), projectId, null, { tasksAdded: output.tasks.length, ...added }, 'atlas');
     },
     retry: () => ({ baseVersion: null }),
   };

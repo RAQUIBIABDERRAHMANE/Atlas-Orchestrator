@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameS
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ConflictException, Controller, Get, HttpCode, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, Post } from '@nestjs/common';
-import type { Backup, BackupState } from '@atlas/shared';
+import { type Backup, type BackupState, tr } from '@atlas/shared';
 import { Audit } from './audit.js';
 import { Database, flush, MIGRATIONS, saveCopy } from './database.js';
 
@@ -32,13 +32,13 @@ const removeAll = (file: string) => ['', '-wal', '-shm', '-journal'].forEach((s)
 
 /** Why this copy cannot be used by this Atlas; null when it can. */
 function problemWith(sql: DatabaseSync): string | null {
-  if (sql.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') return 'Cette sauvegarde est abîmée. Choisis-en une autre.';
-  if (!sql.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) return 'Ce fichier n’est pas une sauvegarde d’Atlas.';
+  if (sql.prepare('PRAGMA integrity_check').get()?.integrity_check !== 'ok') return tr('Cette sauvegarde est abîmée. Choisis-en une autre.');
+  if (!sql.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'schema_migrations'").get()) return tr('Ce fichier n’est pas une sauvegarde d’Atlas.');
   const known = new Map(readdirSync(MIGRATIONS).filter((f) => f.endsWith('.sql')).map((f) => [f, createHash('sha256').update(readFileSync(path.join(MIGRATIONS, f), 'utf8').replaceAll('\r\n', '\n')).digest('hex')]));
   const applied = sql.prepare('SELECT name, checksum FROM schema_migrations').all();
-  if (!applied.length) return 'Ce fichier n’est pas une sauvegarde d’Atlas.';
-  if (applied.some((m) => known.get(m.name as string) !== m.checksum)) return 'Cette sauvegarde vient d’une version d’Atlas plus récente ou modifiée. Celle-ci ne peut pas la lire.';
-  if (sql.prepare('PRAGMA foreign_key_check').get()) return 'Cette sauvegarde est incomplète. Choisis-en une autre.';
+  if (!applied.length) return tr('Ce fichier n’est pas une sauvegarde d’Atlas.');
+  if (applied.some((m) => known.get(m.name as string) !== m.checksum)) return tr('Cette sauvegarde vient d’une version d’Atlas plus récente ou modifiée. Celle-ci ne peut pas la lire.');
+  if (sql.prepare('PRAGMA foreign_key_check').get()) return tr('Cette sauvegarde est incomplète. Choisis-en une autre.');
   return null;
 }
 
@@ -57,7 +57,7 @@ function prepare(source: string, file: string, label: string) {
       if (problem) throw new ConflictException(problem);
       saveCopy(from, part);
     } catch (error) {
-      throw error instanceof ConflictException ? error : new ConflictException('Ce fichier n’est pas une sauvegarde lisible.');
+      throw error instanceof ConflictException ? error : new ConflictException(tr('Ce fichier n’est pas une sauvegarde lisible.'));
     } finally {
       from?.close();
     }
@@ -65,7 +65,7 @@ function prepare(source: string, file: string, label: string) {
     try {
       const now = new Date().toISOString();
       db.transaction(() => {
-        db.sql.prepare("INSERT INTO pauses (scope, reason, at) VALUES ('global', ?, ?) ON CONFLICT (scope) DO UPDATE SET reason = excluded.reason, at = excluded.at").run('Données restaurées. Vérifie tes projets, puis reprends.', now);
+        db.sql.prepare("INSERT INTO pauses (scope, reason, at) VALUES ('global', ?, ?) ON CONFLICT (scope) DO UPDATE SET reason = excluded.reason, at = excluded.at").run(tr('Données restaurées. Vérifie tes projets, puis reprends.'), now);
         db.sql.prepare("INSERT INTO audit_events (at, actor, action, object_type, object_id, object_label, \"after\") VALUES (?, 'owner', 'data.restored', 'data', ?, 'Données d’Atlas', ?)").run(now, label, JSON.stringify({ file: label }));
       });
       db.sql.exec('PRAGMA wal_checkpoint(TRUNCATE); PRAGMA journal_mode = DELETE;');
@@ -146,7 +146,7 @@ export class Backups implements OnModuleDestroy {
       this.problem = null;
     } catch (error) {
       this.logger.error(error);
-      this.problem = 'La sauvegarde du jour n’a pas pu être faite. Vérifie la place libre sur le disque. Atlas réessaie dans une heure.';
+      this.problem = tr('La sauvegarde du jour n’a pas pu être faite. Vérifie la place libre sur le disque. Atlas réessaie dans une heure.');
     }
   }
 
@@ -168,28 +168,28 @@ export class Backups implements OnModuleDestroy {
   }
 
   create(): BackupState {
-    if (this.file === ':memory:') throw new ConflictException('Ces données ne sont pas dans un fichier.');
+    if (this.file === ':memory:') throw new ConflictException(tr('Ces données ne sont pas dans un fichier.'));
     const file = free(this.folder, `atlas-manuelle-${stamp()}`);
     try {
       mkdirSync(this.folder, { recursive: true });
       this.db.saveTo(file);
     } catch (error) {
       this.logger.error(error);
-      throw new ConflictException('La sauvegarde n’a pas pu être faite. Vérifie la place libre sur le disque.');
+      throw new ConflictException(tr('La sauvegarde n’a pas pu être faite. Vérifie la place libre sur le disque.'));
     }
-    this.audit.record({ action: 'data.saved', objectType: 'data', objectId: path.basename(file), objectLabel: 'Données d’Atlas', projectId: null, before: null, after: { file: path.basename(file) } }, new Date().toISOString());
+    this.audit.record({ action: 'data.saved', objectType: 'data', objectId: path.basename(file), objectLabel: tr('Données d’Atlas'), projectId: null, before: null, after: { file: path.basename(file) } }, new Date().toISOString());
     return this.state();
   }
 
   restore(name: string): BackupState {
-    if (this.restoring) throw new ConflictException('Une restauration est déjà en cours.');
+    if (this.restoring) throw new ConflictException(tr('Une restauration est déjà en cours.'));
     // Only what the list shows: a name can never lead to another folder.
     const source = this.list().find((b) => b.name === name);
-    if (!source) throw new NotFoundException('Cette sauvegarde n’existe plus. Recharge la page.');
+    if (!source) throw new NotFoundException(tr('Cette sauvegarde n’existe plus. Recharge la page.'));
     const busy = this.db.sql
       .prepare("SELECT (SELECT count(*) FROM executions WHERE status IN ('Starting', 'Running')) + (SELECT count(*) FROM check_runs WHERE status = 'Running') + (SELECT count(*) FROM runs WHERE status = 'Running') AS n")
       .get()!.n as number;
-    if (busy) throw new ConflictException('Un agent, une vérification ou une réponse d’Atlas est en cours. Attends la fin ou arrête-les, puis restaure.');
+    if (busy) throw new ConflictException(tr('Un agent, une vérification ou une réponse d’Atlas est en cours. Attends la fin ou arrête-les, puis restaure.'));
     prepare(source.path, this.file, name);
     this.restoring = true;
     // Once the answer has left.

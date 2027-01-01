@@ -1,4 +1,5 @@
 'use client';
+import { tr } from '@atlas/shared';
 import type { ReactNode } from 'react';
 import { useState } from 'react';
 import { Arrive } from '@/components/atlas/arrive';
@@ -31,7 +32,7 @@ export function useAct(refresh: () => unknown) {
       if (done) toast(done, { status: 'success' });
       return true;
     } catch (e) {
-      toast('Action impossible', { status: 'error', description: messageOf(e) });
+      toast(tr('Action impossible'), { status: 'error', description: messageOf(e) });
       return false;
     } finally {
       await refresh();
@@ -41,4 +42,3 @@ export function useAct(refresh: () => unknown) {
   return { busy, act };
 }
 
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;

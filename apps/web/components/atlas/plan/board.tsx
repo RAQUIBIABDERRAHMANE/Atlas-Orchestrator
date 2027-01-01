@@ -1,5 +1,5 @@
 'use client';
-import { type Plan, type Task, TASK_STATUSES, type TaskStatus } from '@atlas/shared';
+import { type Plan, type Task, TASK_STATUSES, type TaskStatus, tr } from '@atlas/shared';
 import { useDndContext } from '@dnd-kit/core';
 import { motion } from 'motion/react';
 import Link from 'next/link';
@@ -58,12 +58,12 @@ export function Board({ plan, projectId, readOnly, ahead, onMove }: { plan: Plan
         onMove(task, overContainer as TaskStatus);
       }}
       accessibility={{
-        screenReaderInstructions: { draggable: 'Utilise la liste « Statut » de la carte pour la déplacer.' },
+        screenReaderInstructions: { draggable: tr('Utilise la liste « Statut » de la carte pour la déplacer.') },
         announcements: {
-          onDragStart: ({ active }) => `${name(active.id)} soulevée.`,
-          onDragOver: ({ active, over }) => over ? `${name(active.id)} au-dessus de ${column(over.id)}.` : undefined,
-          onDragEnd: ({ active, over }) => over ? `${name(active.id)} déposée sur ${column(over.id)}.` : `${name(active.id)} reposée.`,
-          onDragCancel: ({ active }) => `Déplacement de ${name(active.id)} annulé.`,
+          onDragStart: ({ active }) => tr`${name(active.id)} soulevée.`,
+          onDragOver: ({ active, over }) => over ? tr`${name(active.id)} au-dessus de ${column(over.id)}.` : undefined,
+          onDragEnd: ({ active, over }) => over ? tr`${name(active.id)} déposée sur ${column(over.id)}.` : tr`${name(active.id)} reposée.`,
+          onDragCancel: ({ active }) => tr`Déplacement de ${name(active.id)} annulé.`,
         },
       }}
     >

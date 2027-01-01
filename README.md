@@ -30,12 +30,12 @@ Coding agents are good at one task at a time. A project needs more: a clear goal
 
 Atlas does that work around the agents. You stay in one chat, and you approve the documents, the plan and the final work.
 
-- **Local.** The server, the database and the working copies are on your PC. What the agents need is sent to their providers, as when you use them directly.
+- **Local.** The server, the database and the working copies are on your PC. What the agents need is sent to their providers, as when you use them directly. If you agree, Atlas also asks GitHub once a day for the number of the latest version, and sends nothing about you.
 - **Uses the agents you have.** Atlas starts the Claude Code and Codex command-line tools already installed and signed in.
 - **Nothing is "done" without you.** An agent saying "it works" is shown as unverified. Checks run separately, and only you accept the work.
 
 > [!NOTE]
-> Atlas is a work in progress. It is built and tested on Windows only, and its interface is in French.
+> Atlas is a work in progress. It is built and tested on Windows only, and speaks English and French.
 
 ## How it works
 
@@ -52,13 +52,13 @@ flowchart LR
 ```
 
 1. **Describe the idea.** Atlas says what it understood. Confirm it or correct it.
-2. **Get the documents.** « Tout rédiger » writes the ones the project needs, PRD first. Select a passage to comment on it, send your remarks together, see what changed, then approve.
-3. **Approve the plan.** It comes by itself after the last document: tasks, order, who does what, and the commands that will check the work. « Approuver et démarrer » lets Atlas lead.
-4. **Let the agents work.** Each task starts when those it needs are finished. The next tasks build on checked work before you have reviewed it. Results are posted in the chat. « Pause » stops new starts.
+2. **Get the documents.** **Write all** writes the ones the project needs, PRD first. Select a passage to comment on it, send your remarks together, see what changed, then approve.
+3. **Approve the plan.** It comes by itself after the last document: tasks, order, who does what, and the commands that will check the work. **Approve and start** lets Atlas lead.
+4. **Let the agents work.** Each task starts when those it needs are finished. The next tasks build on checked work before you have reviewed it. Results are posted in the chat. **Pause** stops new starts.
 5. **Allow or refuse commands.** Claude Code waits for your answer before it runs a command.
 6. **Review and merge.** Accept, ask for corrections or refuse. Then press a button to merge the accepted work into your branch, or to open a pull request on GitHub. Atlas asks you to confirm first.
 
-For a project that already has a plan, « Laisser Atlas mener le plan » starts the same thing.
+For a project that already has a plan, **Let Atlas lead the plan** starts the same thing.
 
 ## Features
 
@@ -75,8 +75,10 @@ For a project that already has a plan, « Laisser Atlas mener le plan » starts 
 | ✅ **Independent checks** | Your own commands, run on the exact commit under review, isolated by default. |
 | 🧩 **Conflict solving** | When two finished tasks contradict each other, an agent joins them, your checks verify the result, and you see what was kept of each side. It asks you when both goals cannot be kept. |
 | 🔍 **Line-by-line review** | The agent's report, the changes, the checks and the criteria on one page. |
+| 👀 **Website preview** | When an agent makes a website, see it inside Atlas, in computer and phone size, before you accept the work. |
 | 💾 **Backup, restore, export** | A copy of all the data once a day, or when you ask. Go back to any copy from the settings. Export a project as Markdown files that can be read without Atlas. |
-| 📊 **Metrics and journal** | Every figure shows its formula and its sources. Every action is in a journal that cannot be edited. |
+| 📊 **Metrics, usage and journal** | Every figure shows its formula and its sources. See the tokens each agent used, by project and by day. Every action is in a journal that cannot be edited. |
+| 🌍 **English and French** | Choose the language in the settings. The first time, Atlas takes the one of your PC. |
 
 ### Everything from one chat
 
@@ -108,7 +110,7 @@ The card shows the command, the task, and a plain warning when it installs somet
 
 A skill is a set of instructions, such as how to review a page or write a commit. Install it once and both agents can use it in every project. It gives them no extra rights.
 
-<sub>The pictures show the real app with a demo project and simulated agents. The interface is in French.</sub>
+<sub>The pictures show the real app with a demo project and simulated agents. They were taken with the French interface.</sub>
 
 ## Quick start
 
@@ -136,7 +138,7 @@ Open **http://127.0.0.1:4600**, create a project and start in its **Chat** page.
 
 The app is a window on the same Atlas: same projects, same data, and the website stays available.
 
-**[Download the installer](https://github.com/RAQUIBIABDERRAHMANE/Atlas-Orchestrator/releases/latest)**: take the `.exe` file under « Assets ». GitHub builds it from the code of the release.
+**[Download the installer](https://github.com/RAQUIBIABDERRAHMANE/Atlas-Orchestrator/releases/latest)**: take the `.exe` file under “Assets”. GitHub builds it from the code of the release.
 
 Or build it yourself, from the project's folder:
 
@@ -150,18 +152,18 @@ This also needs [Rust](https://rustup.rs) with Microsoft's C++ Build Tools. The 
 Your own installer is then in `desktop/out/app`. Either one (about 33 MB) needs no administrator rights. Windows warns about an unknown publisher, because the app is not signed. It brings its own Node.js; Git, Claude Code and Codex are installed separately. To choose the folder, run it from a terminal with `/D=C:\your\folder` at the end.
 
 - **One Atlas at a time.** The app starts Atlas, or joins the one you started from a terminal. If that one closes, the app starts its own a few seconds later.
-- **Closing the window** leaves Atlas near the clock, and agents continue. « Quitter », in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
+- **Closing the window** leaves Atlas near the clock, and agents continue. “Quit”, in the menu of that icon, stops Atlas and its agents, after a warning if one is working. An Atlas started from a terminal is left running.
 - **The island.** While the window is closed, a small dark shape at the top of the screen shows how many agents work and what waits for you. It grows when an agent asks to run a command, or when Atlas has a question or a plan to approve, and you answer there. It never takes the keyboard, and hides under a full-screen app.
 
   <img src="docs/images/island.png" alt="The island asks to allow a command: the command, why the agent needs it, a warning, and the buttons to allow it once, always allow it or refuse it" width="620">
 
-- **In « Réglages »**, choose the island, the alerts, and whether Atlas opens with Windows (off at first).
+- **In “Settings”**, choose the island, the alerts, and whether Atlas opens with Windows (off at first).
 - **To update**, run the installer of the new version. **Removing the app** keeps your data.
 
 <details>
 <summary><b>Configuration</b></summary>
 
-Most settings are in the app (« Réglages »). These environment variables are optional:
+Most settings are in the app (“Settings”). These environment variables are optional:
 
 | Variable | Default |
 |---|---|
@@ -169,6 +171,7 @@ Most settings are in the app (« Réglages »). These environment variables are 
 | `ATLAS_DB_PATH` | `%LOCALAPPDATA%\Atlas\data\atlas.sqlite` |
 | `ATLAS_CLAUDE_PATH` | `~/.local/bin/claude.exe`, else `claude` from the path |
 | `ATLAS_CODEX_PATH` | the global npm install, else `codex` from the path |
+| `ATLAS_LANGUAGE` | `fr` or `en` until you choose in the settings; else French on a French PC, and English everywhere else |
 | `ATLAS_WORKTREES_PATH` | `%LOCALAPPDATA%\Atlas\worktrees`; the settings win |
 
 Data is stored in `%LOCALAPPDATA%\Atlas\data`, outside the program's folder. To back it up, stop Atlas and copy that folder. Older versions kept it in `data`, beside the program: the first start copies it to the new place and leaves the old folder as it was. For data in another folder, stop Atlas and run `node tools/move-data.mjs <that folder>`.
@@ -178,7 +181,7 @@ Data is stored in `%LOCALAPPDATA%\Atlas\data`, outside the program's folder. To 
 ## Safety and limits
 
 What Atlas itself does (the warning below gives the exception):
-- **It leaves your main branch alone.** Each task has its own branch (`atlas/t-12-…`) and working copy. Checked work is gathered on a local branch, `atlas/ensemble`. Your branch changes only when you press « Fusionner » and confirm. A pull request sends a separate branch to GitHub, also after you confirm; Atlas never pushes your own branch, and agents can neither merge nor push.
+- **It leaves your main branch alone.** Each task has its own branch (`atlas/t-12-…`) and working copy. Checked work is gathered on a local branch, `atlas/ensemble`. Your branch changes only when you press “Merge” and confirm. A pull request sends a separate branch to GitHub, also after you confirm; Atlas never pushes your own branch, and agents can neither merge nor push.
 - **It waits for your approval.** Typing "ok" approves nothing, and the model's replies cannot approve, launch or accept anything.
 - **The servers listen on this PC only**, and refuse requests coming from other websites.
 
@@ -200,7 +203,7 @@ The known risks and the answers to them are in the [risk register](docs/phase-0/
 <details>
 <summary><b>Agents and working copies</b></summary>
 
-You can also run tasks yourself: approve a task, then choose « Lancer l'agent » in the chat or on its page, or « Lancer les tâches prêtes » on the plan.
+You can also run tasks yourself: approve a task, then choose “Run the agent” in the chat or on its page, or “Run the ready tasks” on the plan.
 
 Working copies are under `%LOCALAPPDATA%\Atlas\worktrees` unless the settings name another folder. The project's own folder is not used. Atlas commits what the agent leaves; it never deletes a branch. A finished attempt goes to review, never to Done.
 
@@ -215,7 +218,7 @@ Images (PNG, JPG, WebP), PDFs, and text or code files: 10 a message or a task, 5
 
 Atlas sees the files of your message, and still sees those of your last three messages. Older ones are only named, so they are not sent again each time: join the file again if you need it. Of very long texts, Atlas reads the beginning and the end, and says so.
 
-« Joindre à une tâche », under a file, gives it to the agent of that task. The agent finds it in `.atlas-files`, a folder Git ignores that Atlas removes after each run. Claude Code and Codex see images directly; Codex receives a PDF as a file only.
+“Attach to a task”, under a file, gives it to the agent of that task. The agent finds it in `.atlas-files`, a folder Git ignores that Atlas removes after each run. Claude Code and Codex see images directly; Codex receives a PDF as a file only.
 
 Atlas warns you when a text seems to hold a password or a key. It cannot read what is inside an image or a PDF. A file that was sent stays in the conversation, in Atlas's data and in its backups.
 
@@ -224,7 +227,7 @@ Atlas warns you when a text seems to hold a password or a key. It cannot read wh
 <details>
 <summary><b>Reviews and checks</b></summary>
 
-- **Accept**: the task is done. If something is missing (a failed check, a criterion not met), Atlas asks why and keeps the reason. The work then waits in « Travail accepté, à intégrer », in the chat and on the project's Git page.
+- **Accept**: the task is done. If something is missing (a failed check, a criterion not met), Atlas asks why and keeps the reason. The work then waits in “Accepted work, to bring in”, in the chat and on the project's Git page.
 - **Merge or pull request**: the card lists the tasks, the changed files and the checks. Work that is not accepted, whose check failed, or that contradicts other work is left out, with the reason. Atlas refuses if your folder has unsaved changes. A merge can be undone while nothing was added after it and it was not sent anywhere. For a pull request, GitHub's page opens already filled in and you create it there; Atlas uses the GitHub sign-in that Git already has on your PC, and stores no password.
 - **Ask for corrections**: the next attempt continues in the same copy and receives your feedback.
 - **Refuse**: the working copy is removed, its branch stays, and the next attempt starts again. Atlas lists the later tasks built on the refused work.
@@ -235,9 +238,11 @@ Atlas warns you when a text seems to hold a password or a key. It cannot read wh
 - They start from a fresh copy: install packages with the project's preparation command, for example `npm ci`.
 - A build that downloads something, such as web fonts, fails when isolated.
 
-« À traiter », on the home page and on each project, lists what waits for you: silent agents, blocked tasks, work to review or restart. Atlas suggests a next step.
+**Website preview**: on the review page, Atlas builds the website in the working copy, isolated like the checks, and shows it there. It finds the build command and the folder by itself in most projects; the project's settings can name others. A website that needs its own server cannot be shown yet.
 
-« Mesures » shows « Pas encore mesurable » when there is nothing to divide by. It does not mean zero.
+“To handle”, on the home page and on each project, lists what waits for you: silent agents, blocked tasks, work to review or restart. Atlas suggests a next step.
+
+“Metrics” shows “Cannot be measured yet” when there is nothing to divide by. It does not mean zero.
 
 </details>
 
@@ -292,7 +297,7 @@ On 1 January 2027: 392 automated tests, 271 browser checks and 60 checks of the 
 
 ## Contributing
 
-Help is welcome: an English interface, macOS and Linux support, bug fixes, docs or ideas. Start with the [contributing guide](CONTRIBUTING.md).
+Help is welcome: other languages, macOS and Linux support, bug fixes, docs or ideas. Start with the [contributing guide](CONTRIBUTING.md).
 
 If you like Atlas, a star helps other people find it.
 
@@ -309,6 +314,7 @@ If you like Atlas, a star helps other people find it.
 - [x] Skills for the agents, conversations inside each project, Kanban first
 - [x] Merge or pull request from Atlas, files and screenshots in the chat
 - [x] Windows app
+- [x] English interface, website preview, agents' usage, notice of new versions
 - [ ] Antigravity CLI as a third agent
 
 ## License

@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import type { EventType } from '@atlas/shared';
+import { type EventType, tr } from '@atlas/shared';
 import type { Adapter, Answer, Block, Launch, Signal } from './adapters/types.js';
 import { prepareStop, stopTree } from './processes.js';
 import { redactLog } from './redact.js';
@@ -95,7 +95,7 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
       asked.add(q.id);
       void hooks.ask(q).then(
         (answer) => answered(q.id) && !result.stopped && send(adapter.dialogue!.answer(q.id, answer, answer.command ? { ...q.input, command: answer.command } : q.input)),
-        () => answered(q.id) && send(adapter.dialogue!.answer(q.id, { allowed: false, reason: 'Refusé par Atlas : la demande n’a pas pu être traitée.' }, q.input)),
+        () => answered(q.id) && send(adapter.dialogue!.answer(q.id, { allowed: false, reason: tr('Refusé par Atlas : la demande n’a pas pu être traitée.') }, q.input)),
       );
     };
     options.signal.addEventListener('abort', onAbort);
@@ -150,7 +150,7 @@ export function runSession(adapter: Adapter, launch: Launch, options: { cwd: str
     child.stdin.on('error', () => {}); // it may exit before reading everything
     child.on('error', (e: NodeJS.ErrnoException) => {
       if (child.pid) return;
-      result.failedToStart = e.code === 'ENOENT' ? `${adapter.name} est introuvable sur ce PC.` : redactLog(e.message);
+      result.failedToStart = e.code === 'ENOENT' ? tr`${adapter.name} est introuvable sur ce PC.` : redactLog(e.message);
       settle();
     });
     child.on('exit', (code) => {

@@ -1,5 +1,5 @@
 'use client';
-import { EVENT_TYPES, type EventType, type ExecutionEvent, type ExecutionEventPage } from '@atlas/shared';
+import { dates, EVENT_TYPES, type EventType, type ExecutionEvent, type ExecutionEventPage, tr } from '@atlas/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Panel } from '@/components/atlas/ui';
 import { Input } from '@/components/base/input/input';
@@ -12,7 +12,7 @@ import { cx } from '@/utils/cx';
 const ALL = 'all';
 /** Beyond this the browser slows down; the search still covers everything. */
 const SHOWN = 1000;
-const time = new Intl.DateTimeFormat('fr-FR', { timeStyle: 'medium' });
+const time = dates({ timeStyle: 'medium' });
 const EMPTY = { events: [] as ExecutionEvent[], total: 0, loaded: false };
 
 export function ExecutionLog({ id, active }: { id: string; active: boolean }) {
@@ -68,11 +68,11 @@ export function ExecutionLog({ id, active }: { id: string; active: boolean }) {
 
   const hidden = log.total - log.events.length;
   return (
-    <Panel title="Journal">
+    <Panel title={tr('Journal')}>
       <div className="mb-4 flex flex-wrap gap-4">
-        <Input label="Chercher" className="min-w-0 flex-1 basis-48" value={q} onChange={setQ} />
-        <Select label="Type" className="w-44" selectedKey={type} onSelectionChange={(k) => setType(String(k))}>
-          <SelectItem id={ALL}>Tous</SelectItem>
+        <Input label={tr('Chercher')} className="min-w-0 flex-1 basis-48" value={q} onChange={setQ} />
+        <Select label={tr('Type')} className="w-44" selectedKey={type} onSelectionChange={(k) => setType(String(k))}>
+          <SelectItem id={ALL}>{tr('Tous')}</SelectItem>
           {EVENT_TYPES.map((t) => (
             <SelectItem key={t} id={t}>
               {EVENT_TYPE[t]}
@@ -81,18 +81,18 @@ export function ExecutionLog({ id, active }: { id: string; active: boolean }) {
         </Select>
       </div>
       {error && <p role="alert" className="mb-3 text-body-regular text-text-error-primary">{error}</p>}
-      {hidden > 0 && <p className="mb-2 text-caption-1-regular text-text-secondary">Les {hidden} premières lignes ne sont pas affichées. La recherche les couvre aussi.</p>}
+      {hidden > 0 && <p className="mb-2 text-caption-1-regular text-text-secondary">{tr`Les ${hidden} premières lignes ne sont pas affichées. La recherche les couvre aussi.`}</p>}
       <div
         ref={box}
         role="log"
-        aria-label="Journal de l’exécution"
+        aria-label={tr('Journal de l’exécution')}
         // Read on demand: announcing every line would flood a screen reader.
         aria-live="off"
         tabIndex={0}
         onScroll={(e) => (follow.current = e.currentTarget.scrollHeight - e.currentTarget.scrollTop - e.currentTarget.clientHeight < 40)}
         className="max-h-128 overflow-y-auto rounded-2xl bg-background-secondary-default p-3 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring"
       >
-        {log.loaded && !log.events.length && <p className="text-body-regular text-text-secondary">{search || type !== ALL ? 'Aucune ligne ne correspond.' : 'Rien pour l’instant.'}</p>}
+        {log.loaded && !log.events.length && <p className="text-body-regular text-text-secondary">{search || type !== ALL ? tr('Aucune ligne ne correspond.') : tr('Rien pour l’instant.')}</p>}
         <ol className="flex flex-col gap-2">
           {log.events.map((e) => (
             <Line key={e.seq} event={e} />
@@ -108,7 +108,7 @@ export function AttemptLog({ id, active = false }: { id: string; active?: boolea
   const [open, setOpen] = useState(false);
   return (
     <details className="mt-3" onToggle={(e) => setOpen(e.currentTarget.open)}>
-      <summary className="w-fit cursor-pointer rounded-sm text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{active ? 'Suivre son travail' : 'Voir son journal'}</summary>
+      <summary className="w-fit cursor-pointer rounded-sm text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{active ? tr('Suivre son travail') : tr('Voir son journal')}</summary>
       {open && (
         <div className="mt-3">
           <ExecutionLog id={id} active={active} />
@@ -133,7 +133,7 @@ function Line({ event: e }: { event: ExecutionEvent }) {
         <p className={cx('whitespace-pre-wrap break-words', CODE.includes(e.type) ? 'font-mono text-caption-1-regular leading-5' : 'text-body-2-regular')}>{text}</p>
         {long && (
           <button type="button" onClick={() => setOpen(!open)} className="rounded-sm text-caption-1-medium text-text-secondary underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-            {open ? 'Réduire' : 'Tout afficher'}
+            {open ? tr('Réduire') : tr('Tout afficher')}
           </button>
         )}
       </div>

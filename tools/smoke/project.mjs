@@ -21,7 +21,7 @@ git('add', '.');
 git('commit', '-qm', 'init');
 const main = git('rev-parse', 'main');
 
-const api = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], { cwd: path.join(root, 'apps/api'), env: { ...process.env, ATLAS_API_PORT: '4662', ATLAS_WEB_PORT: '4652', ATLAS_DB_PATH: path.join(temp, 'atlas.sqlite'), ATLAS_WORKTREES_PATH: path.join(temp, 'copies') }, windowsHide: true });
+const api = spawn(process.execPath, ['--import', 'tsx', 'src/main.ts'], { cwd: path.join(root, 'apps/api'), env: { ...process.env, ATLAS_LANGUAGE: 'fr', ATLAS_API_PORT: '4662', ATLAS_WEB_PORT: '4652', ATLAS_DB_PATH: path.join(temp, 'atlas.sqlite'), ATLAS_WORKTREES_PATH: path.join(temp, 'copies') }, windowsHide: true });
 let log = '';
 api.stdout.on('data', (d) => (log += d));
 api.stderr.on('data', (d) => (log += d));

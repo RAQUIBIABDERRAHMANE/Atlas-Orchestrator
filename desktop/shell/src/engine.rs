@@ -16,7 +16,10 @@ use std::{
 
 use serde_json::Value;
 
-use crate::config::Config;
+use crate::{
+    config::Config,
+    words::{self, say},
+};
 
 const NO_WINDOW: u32 = 0x0800_0000;
 const HOST: &str = "127.0.0.1";
@@ -24,7 +27,11 @@ const HOST: &str = "127.0.0.1";
 /// Something of Atlas itself, on this PC only.
 pub fn get(url: &str, patience: Duration) -> Result<Value, String> {
     let agent: ureq::Agent = ureq::Agent::config_builder().timeout_global(Some(patience)).build().into();
-    agent.get(url).call().map_err(|e| format!("{url} {e}"))?.body_mut().read_json().map_err(|e| e.to_string())
+    let mut answer = agent.get(url).call().map_err(|e| format!("{url} {e}"))?;
+    if let Some(language) = answer.headers().get("x-atlas-language").and_then(|l| l.to_str().ok()) {
+        words::speak(language);
+    }
+    answer.body_mut().read_json().map_err(|e| e.to_string())
 }
 fn health(port: u16) -> Option<Value> {
     get(&format!("http://{HOST}:{port}/api/health"), Duration::from_secs(3)).ok()
@@ -87,11 +94,17 @@ impl Engine {
                 return self.join();
             }
             if found.is_some_and(|h| h["status"] == "ok") {
-                return Err("Une version plus ancienne d’Atlas est ouverte, sans doute dans un terminal. Ferme-la, puis réessaie.".into());
+                return Err(say!(
+                    "Une version plus ancienne d’Atlas est ouverte, sans doute dans un terminal. Ferme-la, puis réessaie.",
+                    "An older version of Atlas is open, probably in a terminal. Close it, then try again."
+                ));
             }
             for port in if web_runs { vec![api_port] } else { vec![api_port, web_port] } {
                 if taken(port) {
-                    return Err(format!("Un autre programme de ton PC utilise l’adresse dont Atlas a besoin (port {port}). Ferme-le, puis réessaie."));
+                    return Err(say!(
+                        "Un autre programme de ton PC utilise l’adresse dont Atlas a besoin (port {port}). Ferme-le, puis réessaie.",
+                        "Another program on your PC uses the address that Atlas needs (port {port}). Close it, then try again."
+                    ));
                 }
             }
         }
@@ -112,18 +125,19 @@ impl Engine {
         let end = Instant::now() + Duration::from_secs(180);
         while !self.answers() {
             if self.stopping.load(Ordering::SeqCst) {
-                return Err("Atlas se ferme.".into());
+                return Err(say!("Atlas se ferme.", "Atlas is closing."));
             }
             if let Some(name) = self.clear() {
                 let log = fs::read(self.log(name)).unwrap_or_default();
                 let text = String::from_utf8_lossy(&log);
                 let lines: Vec<&str> = text.trim().lines().collect();
                 self.stop();
-                return Err(format!("Atlas n’a pas pu démarrer.\n{}", lines[lines.len().saturating_sub(6)..].join("\n")));
+                let end = lines[lines.len().saturating_sub(6)..].join("\n");
+                return Err(say!("Atlas n’a pas pu démarrer.\n{end}", "Atlas could not start.\n{end}"));
             }
             if Instant::now() > end {
                 self.stop();
-                return Err("Atlas ne répond pas après 3 minutes.".into());
+                return Err(say!("Atlas ne répond pas après 3 minutes.", "Atlas does not answer after 3 minutes."));
             }
             sleep(Duration::from_millis(150));
         }
@@ -144,7 +158,10 @@ impl Engine {
         let end = Instant::now() + Duration::from_secs(40);
         while !self.answers() {
             if Instant::now() > end {
-                return Err("Atlas est déjà lancé sur ce PC, mais son site ne répond pas. Ferme cet Atlas, puis réessaie.".into());
+                return Err(say!(
+                    "Atlas est déjà lancé sur ce PC, mais son site ne répond pas. Ferme cet Atlas, puis réessaie.",
+                    "Atlas is already running on this PC, but its website does not answer. Close that Atlas, then try again."
+                ));
             }
             sleep(Duration::from_millis(500));
         }
@@ -174,7 +191,7 @@ impl Engine {
                 .creation_flags(NO_WINDOW)
                 .spawn()
         };
-        open().map_err(|e| format!("Atlas n’a pas pu démarrer.\n{e}"))
+        open().map_err(|e| say!("Atlas n’a pas pu démarrer.\n{e}", "Atlas could not start.\n{e}"))
     }
 
     /// Forgets the programs that are gone, and names one of them.

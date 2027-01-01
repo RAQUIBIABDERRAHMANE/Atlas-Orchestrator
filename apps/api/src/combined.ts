@@ -1,5 +1,5 @@
 import { Inject, Injectable } from '@nestjs/common';
-import type { CombinedWork, Conflict, Project, Task } from '@atlas/shared';
+import { type CombinedWork, type Conflict, type Project, type Task, tr } from '@atlas/shared';
 import { Audit } from './audit.js';
 import { Database } from './database.js';
 import { checkout, contains, contradiction, git, GitProblem, join, type Place } from './git.js';
@@ -14,11 +14,11 @@ interface Branch {
 export type Piece = CombinedWork & { createdAt: string };
 
 const NOTHING = '0'.repeat(40);
-const few = (files: string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` et ${files.length - 5} autres` : ''}`;
+const few = (files: string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? tr` et ${files.length - 5} autres` : ''}`;
 
 /** Who a piece of work disagrees with, in plain words. */
-export const sidesOf = (c: Pick<Conflict, 'others' | 'owner'>) => [...c.others.map((n) => `T-${n}`), ...(c.owner ? ['tes propres commits'] : [])].join(', ') || 'un autre travail déjà réuni';
-const refusedFor = (tasks: string[]) => `Ce travail est construit sur ${tasks.join(', ')}, que tu as refusé.`;
+export const sidesOf = (c: Pick<Conflict, 'others' | 'owner'>) => [...c.others.map((n) => `T-${n}`), ...(c.owner ? [tr('tes propres commits')] : [])].join(', ') || tr('un autre travail déjà réuni');
+const refusedFor = (tasks: string[]) => tr`Ce travail est construit sur ${tasks.join(', ')}, que tu as refusé.`;
 
 /**
  * One branch per project where Atlas gathers finished work, so that the next tasks continue from it.
@@ -73,7 +73,7 @@ export class Combined {
       let conflict: Conflict | null = null;
       if (refused.length) problem = refusedFor(refused);
       else {
-        const joined = await join(place, b.head, commit, `T-${task.number} : ${task.title}\n\nRéuni par Atlas.\n`);
+        const joined = await join(place, b.head, commit, tr`T-${task.number} : ${task.title}\n\nRéuni par Atlas.\n`);
         if ('conflicts' in joined) [problem, conflict] = await this.explain(project.id, task.id, commit, joined.conflicts, place);
         else await this.point(project.id, b, joined.commit);
       }
@@ -102,7 +102,7 @@ export class Combined {
   }
   private async explain(projectId: string, taskId: string, commit: string, files: string[], place: Place): Promise<[string, Conflict]> {
     const conflict = await this.against(projectId, taskId, commit, files, place);
-    return [`Il contredit ${sidesOf(conflict)}, dans : ${few(files)}.`, conflict];
+    return [tr`Il contredit ${sidesOf(conflict)}, dans : ${few(files)}.`, conflict];
   }
 
   /** Takes out refused work and what was built on it. Returns the numbers of the tasks built on it. */
@@ -138,14 +138,14 @@ export class Combined {
 
   private async base(b: Pick<Branch, 'repo' | 'baseBranch'>): Promise<string> {
     const tip = await this.resolve(b.repo, b.baseBranch ? `refs/heads/${b.baseBranch}` : 'HEAD');
-    if (!tip) throw new GitProblem(`La branche ${b.baseBranch ?? 'HEAD'} n’existe plus dans le dépôt.`);
+    if (!tip) throw new GitProblem(tr`La branche ${b.baseBranch ?? 'HEAD'} n’existe plus dans le dépôt.`);
     return tip;
   }
 
   private async create(project: Project): Promise<Branch> {
     const repo = project.repositoryPath!;
     const { branch: baseBranch, commit } = await checkout({ repo }, 'normal');
-    if (!commit) throw new GitProblem('Ce dépôt n’a encore aucun commit. Fais-en un premier, puis relance.');
+    if (!commit) throw new GitProblem(tr('Ce dépôt n’a encore aucun commit. Fais-en un premier, puis relance.'));
     const b = { repo, branch: await this.free(repo), baseBranch, head: commit };
     this.db.sql.prepare('INSERT INTO combined_branches (project_id, repository_path, branch, base_branch, head, updated_at) VALUES (?, ?, ?, ?, ?, ?)').run(project.id, repo, b.branch, baseBranch, commit, new Date().toISOString());
     await git({ repo }, ['update-ref', `refs/heads/${b.branch}`, commit, NOTHING]);
@@ -182,7 +182,7 @@ export class Combined {
     }
     const base = await this.base(b);
     if (await contains(place, b.head, base)) return b;
-    const joined = await join(place, b.head, base, `Dernier état de ${b.baseBranch ?? 'la version de départ'}\n\nRéuni par Atlas.\n`);
+    const joined = await join(place, b.head, base, tr`Dernier état de ${b.baseBranch ?? tr('la version de départ')}\n\nRéuni par Atlas.\n`);
     // The owner's commits come first: only the tasks that disagree with them are set apart.
     if ('conflicts' in joined) return this.rebuild(project, b, b.branch);
     return this.point(project.id, b, joined.commit);
@@ -195,7 +195,7 @@ export class Combined {
     for (const piece of this.pieces(project.id)) {
       if (piece.problem) continue;
       const refused = await this.refusedIn(project.id, b, piece.commit);
-      const joined = refused.length ? null : await join(place, head, piece.commit, `T-${piece.taskNumber}\n\nRéuni par Atlas.\n`);
+      const joined = refused.length ? null : await join(place, head, piece.commit, tr`T-${piece.taskNumber}\n\nRéuni par Atlas.\n`);
       if (joined && 'commit' in joined) head = joined.commit;
       else {
         const [problem, conflict] = joined ? await this.explain(project.id, piece.taskId, piece.commit, joined.conflicts, place) : [refusedFor(refused), null];
@@ -211,7 +211,7 @@ export class Combined {
     const ref = `refs/heads/${b.branch}`;
     const [tip = '', open = ''] = (await git(place, ['for-each-ref', '--format=%(objectname)%00%(worktreepath)', ref])).trim().split('\0');
     if (tip === head && this.of(projectId)?.branch === b.branch && this.of(projectId)?.head === head) return { ...b, head };
-    if (open) throw new GitProblem(`La branche ${b.branch} est ouverte dans ${open}. Reviens sur ta branche habituelle pour qu’Atlas puisse la mettre à jour.`);
+    if (open) throw new GitProblem(tr`La branche ${b.branch} est ouverte dans ${open}. Reviens sur ta branche habituelle pour qu’Atlas puisse la mettre à jour.`);
     this.db.sql.prepare('UPDATE combined_branches SET branch = ?, head = ?, updated_at = ? WHERE project_id = ?').run(b.branch, head, new Date().toISOString(), projectId);
     await git(place, ['update-ref', ref, head, tip || NOTHING]);
     return { ...b, head };

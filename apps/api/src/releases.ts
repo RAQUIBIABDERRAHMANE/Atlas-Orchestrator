@@ -1,5 +1,5 @@
 import { ConflictException, Controller, Get, HttpCode, Inject, Injectable, type OnModuleDestroy, Post } from '@nestjs/common';
-import { type Releases, t, VERSION } from '@atlas/shared';
+import { type Releases, tr, VERSION } from '@atlas/shared';
 import { z } from 'zod';
 import { Live } from './live.js';
 import { SettingsService } from './settings.js';
@@ -60,8 +60,8 @@ export class ReleasesService implements OnModuleDestroy {
   }
 
   async check(): Promise<Releases> {
-    if (!this.source.repository) throw new ConflictException(t('Cette version d’Atlas n’est publiée nulle part.'));
-    if (!this.allowed()) throw new ConflictException(t('La recherche de nouvelles versions est désactivée.'));
+    if (!this.source.repository) throw new ConflictException(tr('Cette version d’Atlas n’est publiée nulle part.'));
+    if (!this.allowed()) throw new ConflictException(tr('La recherche de nouvelles versions est désactivée.'));
     await this.look();
     return this.get();
   }
@@ -82,7 +82,7 @@ export class ReleasesService implements OnModuleDestroy {
       this.error = null;
     } catch {
       // Without the Internet, Atlas works the same. Only the settings page says it.
-      this.error = t('GitHub n’a pas répondu. Atlas réessaiera demain.');
+      this.error = tr('GitHub n’a pas répondu. Atlas réessaiera demain.');
     }
     if (!this.abort.signal.aborted) this.pages.changed();
   }

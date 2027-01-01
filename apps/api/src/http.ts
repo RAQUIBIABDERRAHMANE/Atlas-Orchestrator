@@ -1,5 +1,5 @@
 import { type ArgumentsHost, BadRequestException, Catch, type ExceptionFilter, HttpException, Logger, type PipeTransform } from '@nestjs/common';
-import { type ApiError, language, t } from '@atlas/shared';
+import { type ApiError, language, tr } from '@atlas/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 
@@ -10,8 +10,8 @@ export class ZodPipe<T extends z.ZodType> implements PipeTransform<unknown, z.ou
     const parsed = this.schema.safeParse(value);
     if (parsed.success) return parsed.data;
     const fields: Record<string, string> = {};
-    for (const issue of parsed.error.issues) fields[String(issue.path[0] ?? '_')] ??= t(issue.message);
-    throw new BadRequestException({ message: t('Certaines valeurs sont invalides.'), fields } satisfies ApiError);
+    for (const issue of parsed.error.issues) fields[String(issue.path[0] ?? '_')] ??= tr(issue.message);
+    throw new BadRequestException({ message: tr('Certaines valeurs sont invalides.'), fields } satisfies ApiError);
   }
 }
 
@@ -29,11 +29,11 @@ export class ErrorFilter implements ExceptionFilter {
     // body-parser errors carry their own status (body too large, invalid JSON).
     const status = (error as { status?: unknown } | null)?.status;
     if (status === 413 || status === 400) {
-      res.status(status).json({ message: status === 413 ? 'Contenu trop volumineux.' : 'Requête illisible.' } satisfies ApiError);
+      res.status(status).json({ message: status === 413 ? tr('Contenu trop volumineux.') : tr('Requête illisible.') } satisfies ApiError);
       return;
     }
     this.logger.error(error instanceof Error ? error.stack : String(error));
-    res.status(500).json({ message: 'Erreur interne. Le détail est dans le journal du serveur.' } satisfies ApiError);
+    res.status(500).json({ message: tr('Erreur interne. Le détail est dans le journal du serveur.') } satisfies ApiError);
   }
 }
 
@@ -51,6 +51,6 @@ export function localOnly(ports: number[]) {
     // The island has no button to load itself again: it does when this changes.
     res.setHeader('x-atlas-language', language());
     if (hostOk && originOk) return next();
-    res.status(403).json({ message: 'Atlas répond uniquement aux requêtes locales.' } satisfies ApiError);
+    res.status(403).json({ message: tr('Atlas répond uniquement aux requêtes locales.') } satisfies ApiError);
   };
 }

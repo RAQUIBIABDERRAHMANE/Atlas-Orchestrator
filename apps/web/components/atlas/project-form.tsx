@@ -1,5 +1,5 @@
 'use client';
-import { EDITABLE_PROJECT_STATUSES, type Project, type ProjectStatus } from '@atlas/shared';
+import { EDITABLE_PROJECT_STATUSES, type Project, type ProjectStatus, tr } from '@atlas/shared';
 import { type FormEvent, type ReactNode, useState } from 'react';
 import { Input } from '@/components/base/input/input';
 import { Select, SelectItem } from '@/components/base/select/select';
@@ -63,16 +63,16 @@ export function ProjectFields({ values, onChange, save }: { values: ProjectValue
   };
   return (
     <>
-      <Input label="Nom" isRequired validationBehavior="aria" maxLength={120} value={values.name} onChange={set('name')} {...save.field('name')} />
+      <Input label={tr('Nom')} isRequired validationBehavior="aria" maxLength={120} value={values.name} onChange={set('name')} {...save.field('name')} />
       <Textarea
-        label="Description"
+        label={tr('Description')}
         rows={4}
         value={values.description}
         onChange={set('description')}
         isInvalid={!!save.fields.description}
-        hint={save.fields.description ?? 'L’idée, le but et les contraintes, en quelques lignes.'}
+        hint={save.fields.description ?? tr('L’idée, le but et les contraintes, en quelques lignes.')}
       />
-      <Select label="Statut" selectedKey={values.status} onSelectionChange={(k) => set('status')(k as ProjectStatus)}>
+      <Select label={tr('Statut')} selectedKey={values.status} onSelectionChange={(k) => set('status')(k as ProjectStatus)}>
         {EDITABLE_PROJECT_STATUSES.map((s) => (
           <SelectItem key={s} id={s}>
             {STATUS[s].label}
@@ -80,9 +80,9 @@ export function ProjectFields({ values, onChange, save }: { values: ProjectValue
         ))}
       </Select>
       <Input
-        label="Dossier du dépôt"
-        placeholder="D:\mon-projet"
-        hint="Chemin complet sur ce PC. Facultatif. Les agents travaillent dans des copies séparées, jamais dans ce dossier."
+        label={tr('Dossier du dépôt')}
+        placeholder={tr('D:\\mon-projet')}
+        hint={tr('Chemin complet sur ce PC. Facultatif. Les agents travaillent dans des copies séparées, jamais dans ce dossier.')}
         inputDir="ltr"
         value={values.repositoryPath}
         onChange={set('repositoryPath')}

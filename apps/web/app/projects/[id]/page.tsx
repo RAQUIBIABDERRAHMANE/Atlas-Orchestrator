@@ -1,4 +1,5 @@
 'use client';
+import { tr } from '@atlas/shared';
 import { ActivityLog } from '@/components/atlas/activity';
 import { AttentionPanel } from '@/components/atlas/attention';
 import { useProject } from '@/components/atlas/project-context';
@@ -19,28 +20,28 @@ export default function ProjectOverview() {
       <PlanSummary projectId={project.id} />
       <Health dashboard={dashboard} />
       <MilestoneSummary dashboard={dashboard} inProject />
-      <Panel title="Description">
+      <Panel title={tr('Description')}>
         <p className={cx('whitespace-pre-wrap break-words text-body-regular', !project.description && 'text-text-secondary')}>
-          {project.description || 'Pas encore de description. Ajoute-la dans les réglages du projet.'}
+          {project.description || tr('Pas encore de description. Ajoute-la dans les réglages du projet.')}
         </p>
         <dl className="mt-6 grid gap-4 border-t border-separator-border pt-4 text-body-regular sm:grid-cols-2">
           <div className="min-w-0 sm:col-span-2">
-            <dt className="text-caption-1-medium text-text-secondary">Dépôt</dt>
+            <dt className="text-caption-1-medium text-text-secondary">{tr('Dépôt')}</dt>
             {project.repositoryPath && <dd className="break-all font-mono text-body-2-regular">{project.repositoryPath}</dd>}
             <dd className={cx(repository.problem && 'text-text-error-primary')}>{repository.label}</dd>
           </div>
           <div>
-            <dt className="text-caption-1-medium text-text-secondary">Créé</dt>
+            <dt className="text-caption-1-medium text-text-secondary">{tr('Créé')}</dt>
             <dd>{formatDate(project.createdAt)}</dd>
           </div>
           <div>
-            <dt className="text-caption-1-medium text-text-secondary">Dernière modification</dt>
+            <dt className="text-caption-1-medium text-text-secondary">{tr('Dernière modification')}</dt>
             <dd>{formatDate(project.updatedAt)}</dd>
           </div>
         </dl>
       </Panel>
       </div>
-      <Panel title="Historique">
+      <Panel title={tr('Historique')}>
         <ActivityLog projectId={project.id} />
       </Panel>
     </div>

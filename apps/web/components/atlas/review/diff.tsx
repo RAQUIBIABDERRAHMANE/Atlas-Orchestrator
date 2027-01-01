@@ -1,5 +1,5 @@
 'use client';
-import type { ChangedFile, FileDiff } from '@atlas/shared';
+import { type ChangedFile, type FileDiff, tr } from '@atlas/shared';
 import { useState } from 'react';
 import { Loaded } from '@/components/atlas/ui';
 import { Button } from '@/components/base/buttons/button';
@@ -17,13 +17,13 @@ export function parseDiff(text: string): Line[] {
     const hunk = /^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@/.exec(raw);
     if (hunk) {
       [old, now, inside] = [Number(hunk[1]), Number(hunk[2]), true];
-      lines.push({ kind: 'hunk', text: `Ligne ${now}` });
+      lines.push({ kind: 'hunk', text: tr`Ligne ${now}` });
     } else if (!inside) {
       // A script that becomes executable, or a link to another file, only shows here.
       if (/^(new file|deleted file|old|new) mode/.test(raw) && !/ mode 100644$/.test(raw)) lines.push({ kind: 'info', text: raw });
     } else if (raw[0] === '+') lines.push({ kind: 'add', text: raw.slice(1), now: now++ });
     else if (raw[0] === '-') lines.push({ kind: 'del', text: raw.slice(1), old: old++ });
-    else if (raw[0] === '\\') lines.push({ kind: 'info', text: 'Pas de saut de ligne à la fin du fichier' });
+    else if (raw[0] === '\\') lines.push({ kind: 'info', text: tr('Pas de saut de ligne à la fin du fichier') });
     else lines.push({ kind: 'same', text: raw.slice(1), old: old++, now: now++ });
   }
   return lines;
@@ -38,7 +38,7 @@ function Code({ text }: { text: string }) {
     <>
       {[...clean].map((c, i) =>
         HIDDEN.test(c) ? (
-          <span key={i} title="Caractère invisible" className="rounded-sm bg-background-tertiary-error px-0.5 text-text-error-primary">
+          <span key={i} title={tr('Caractère invisible')} className="rounded-sm bg-background-tertiary-error px-0.5 text-text-error-primary">
             U+{c.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}
           </span>
         ) : (
@@ -50,17 +50,17 @@ function Code({ text }: { text: string }) {
 }
 
 const MARK = { add: '+', del: '−', same: ' ' } as const;
-const WORD = { add: 'Ajouté : ', del: 'Supprimé : ', same: '' } as const;
+const WORD = { get add() { return tr('Ajouté : '); }, get del() { return tr('Supprimé : '); }, same: '' } as const;
 const PAGE = 800;
 
 function Lines({ diff }: { diff: FileDiff }) {
   const [limit, setLimit] = useState(PAGE);
-  if (diff.binary) return <p className="p-4 text-body-regular text-text-secondary">Ce fichier n’est pas du texte : Atlas ne peut pas l’afficher. Ouvre-le dans la copie de travail.</p>;
+  if (diff.binary) return <p className="p-4 text-body-regular text-text-secondary">{tr('Ce fichier n’est pas du texte : Atlas ne peut pas l’afficher. Ouvre-le dans la copie de travail.')}</p>;
   const lines = parseDiff(diff.text);
-  if (!lines.length) return <p className="p-4 text-body-regular text-text-secondary">Fichier vide.</p>;
+  if (!lines.length) return <p className="p-4 text-body-regular text-text-secondary">{tr('Fichier vide.')}</p>;
   return (
     <>
-      <div tabIndex={0} role="region" aria-label={`Changements de ${diff.path}`} className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset">
+      <div tabIndex={0} role="region" aria-label={tr`Changements de ${diff.path}`} className="overflow-x-auto outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring focus-visible:ring-inset">
         <table className="w-full border-collapse font-mono text-caption-1-regular">
           <tbody>
             {lines.slice(0, limit).map((l, i) =>
@@ -85,10 +85,10 @@ function Lines({ diff }: { diff: FileDiff }) {
       </div>
       {lines.length > limit && (
         <Button className="m-3" size="small" variant="secondary" onClick={() => setLimit(limit + 5 * PAGE)}>
-          Afficher la suite ({lines.length - limit} lignes)
+          {tr`Afficher la suite (${lines.length - limit} lignes)`}
         </Button>
       )}
-      {diff.truncated && <p className="p-3 text-body-medium text-text-error-primary">Fichier trop long : la fin n’est pas affichée. Ouvre-le dans la copie de travail.</p>}
+      {diff.truncated && <p className="p-3 text-body-medium text-text-error-primary">{tr('Fichier trop long : la fin n’est pas affichée. Ouvre-le dans la copie de travail.')}</p>}
     </>
   );
 }
@@ -104,7 +104,7 @@ export function Changes({ taskId, files, from, to }: { taskId: string; files: Ch
   const [chosen, setChosen] = useState<string | null>(null);
   const [seen, setSeen] = useState<Set<string>>(new Set());
   const current = files.find((f) => f.path === chosen) ?? files[0];
-  if (!current) return <p className="text-body-regular text-text-secondary">Aucun changement.</p>;
+  if (!current) return <p className="text-body-regular text-text-secondary">{tr('Aucun changement.')}</p>;
   const risky = files.filter((f) => f.affectsChecks);
   const open = (path: string) => {
     setSeen(new Set([...seen, current.path]));
@@ -114,12 +114,12 @@ export function Changes({ taskId, files, from, to }: { taskId: string; files: Ch
     <>
       {risky.length > 0 && (
         <p className="mb-4 break-words text-body-regular">
-          <strong className="text-body-medium">À regarder de près :</strong> {risky.slice(0, 5).map((f) => f.path).join(', ')}
-          {risky.length > 5 && ` et ${risky.length - 5} autres`}. Ces fichiers décident de ce que les vérifications testent : une vérification réussie prouve alors moins.
+          <strong className="text-body-medium">{tr('À regarder de près :')}</strong> {risky.slice(0, 5).map((f) => f.path).join(', ')}
+          {risky.length > 5 && tr` et ${risky.length - 5} autres`}{tr('. Ces fichiers décident de ce que les vérifications testent : une vérification réussie prouve alors moins.')}
         </p>
       )}
       <div className="grid gap-4 lg:grid-cols-[15rem_minmax(0,1fr)]">
-        <ul aria-label="Fichiers modifiés" className="flex max-h-60 flex-col gap-0.5 overflow-y-auto lg:max-h-[36rem]">
+        <ul aria-label={tr('Fichiers modifiés')} className="flex max-h-60 flex-col gap-0.5 overflow-y-auto lg:max-h-[36rem]">
           {files.map((f) => (
             <li key={f.path}>
               <button
@@ -133,7 +133,7 @@ export function Changes({ taskId, files, from, to }: { taskId: string; files: Ch
               >
                 <span className="block break-all font-mono text-caption-1-medium"><Code text={f.path} /></span>
                 <span className="block text-caption-1-regular text-text-secondary tabular-nums">
-                  {[FILE_CHANGE[f.change] ?? f.change, count(f), seen.has(f.path) && f !== current && 'ouvert'].filter(Boolean).join(' · ')}
+                  {[FILE_CHANGE[f.change] ?? f.change, count(f), seen.has(f.path) && f !== current && tr('ouvert')].filter(Boolean).join(' · ')}
                 </span>
               </button>
             </li>

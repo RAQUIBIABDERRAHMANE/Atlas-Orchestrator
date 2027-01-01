@@ -1,5 +1,5 @@
 'use client';
-import { EXECUTION_STATUSES, type ExecutionPage, type ExecutionSummary, isExecutionActive, modelLabel, RUNNERS } from '@atlas/shared';
+import { EXECUTION_STATUSES, type ExecutionPage, type ExecutionSummary, isExecutionActive, modelLabel, RUNNERS, tr } from '@atlas/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Elapsed } from '@/components/atlas/run';
@@ -13,13 +13,13 @@ import { useLive } from '@/lib/live';
 
 export const ExecutionChip = ({ execution: e }: { execution: ExecutionSummary }) => (
   <Chip variant="caption" color={EXECUTION_STATUS[e.status].color}>
-    {e.stopping && isExecutionActive(e.status) ? 'Arrêt en cours' : e.asking ? 'Attend ton accord' : EXECUTION_STATUS[e.status].label}
+    {e.stopping && isExecutionActive(e.status) ? tr('Arrêt en cours') : e.asking ? tr('Attend ton accord') : EXECUTION_STATUS[e.status].label}
   </Chip>
 );
 
 /** Agent, then what was asked: Atlas never presents a request as something the agent confirmed. */
 export const agentLine = (e: ExecutionSummary) =>
-  [AGENT[e.agent], e.modelUsed ? `modèle ${modelLabel(e.modelUsed)}` : `modèle demandé : ${e.modelRequested ? modelLabel(e.modelRequested) : 'au choix de l’agent'}`, `effort demandé : ${e.effortRequested ? (EFFORT[e.effortRequested] ?? e.effortRequested) : 'au choix de l’agent'}`].join(' · ');
+  [AGENT[e.agent], e.modelUsed ? tr`modèle ${modelLabel(e.modelUsed)}` : tr`modèle demandé : ${e.modelRequested ? modelLabel(e.modelRequested) : tr('au choix de l’agent')}`, tr`effort demandé : ${e.effortRequested ? (EFFORT[e.effortRequested] ?? e.effortRequested) : tr('au choix de l’agent')}`].join(' · ');
 
 export function ExecutionTime({ execution: e }: { execution: ExecutionSummary }) {
   if (e.startedAt && !e.endedAt) return <Elapsed since={e.startedAt} />;
@@ -31,14 +31,14 @@ export function ExecutionItems({ executions, inTask, inProject }: { executions: 
   return (
     <ul className="divide-y divide-separator-border">
       {executions.map((e) => (
-        <li key={e.id} aria-label={`T-${e.taskNumber}, tentative ${e.attempt}`}>
+        <li key={e.id} aria-label={tr`T-${e.taskNumber}, tentative ${e.attempt}`}>
           <Link href={`/executions/${e.id}`} className="-mx-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl px-3 py-3 outline-none hover:bg-background-primary-hover focus-visible:ring-2 focus-visible:ring-border-focus-ring">
             <span className="min-w-0 flex-1 basis-60">
-              <span className="block break-words text-body-medium">{inTask ? `Tentative ${e.attempt}` : <><span className="text-text-secondary">T-{e.taskNumber}</span> {e.taskTitle}</>}</span>
+              <span className="block break-words text-body-medium">{inTask ? tr`Tentative ${e.attempt}` : <><span className="text-text-secondary">T-{e.taskNumber}</span> {e.taskTitle}</>}</span>
               <span className="block break-words text-caption-1-regular text-text-secondary">
-                {[!inTask && !inProject && e.projectName, !inTask && `tentative ${e.attempt}`, agentLine(e), e.conflict ? 'règlement d’un conflit' : e.automatic && 'relance automatique', e.fileCount > 0 && `${e.fileCount} fichier${e.fileCount > 1 ? 's' : ''}`, e.refusalCount > 0 && `${e.refusalCount} refus`].filter(Boolean).join(' · ')}
+                {[!inTask && !inProject && e.projectName, !inTask && tr`tentative ${e.attempt}`, agentLine(e), e.conflict ? tr('règlement d’un conflit') : e.automatic && tr('relance automatique'), e.fileCount > 0 && tr`${e.fileCount} {0|fichier|fichiers}`, e.refusalCount > 0 && tr`${e.refusalCount} refus`].filter(Boolean).join(' · ')}
               </span>
-              {e.silentSince && <span className="block text-body-2-medium">Silencieux depuis {formatDate(e.silentSince)}</span>}
+              {e.silentSince && <span className="block text-body-2-medium">{tr`Silencieux depuis ${formatDate(e.silentSince)}`}</span>}
               {(e.waitingFor ?? e.error) && <span className="block break-words text-body-2-regular">{e.waitingFor ?? e.error}</span>}
             </span>
             <span className="text-caption-1-regular"><ExecutionTime execution={e} /></span>
@@ -71,16 +71,16 @@ export function ExecutionList({ projectId }: { projectId?: string }) {
   return (
     <Panel>
       <div className="mb-4 flex flex-wrap gap-4">
-        <Select label="État" className="w-48" selectedKey={status} onSelectionChange={filter(setStatus)}>
-          <SelectItem id={ALL}>Tous</SelectItem>
+        <Select label={tr('État')} className="w-48" selectedKey={status} onSelectionChange={filter(setStatus)}>
+          <SelectItem id={ALL}>{tr('Tous')}</SelectItem>
           {EXECUTION_STATUSES.map((s) => (
             <SelectItem key={s} id={s}>
               {EXECUTION_STATUS[s].label}
             </SelectItem>
           ))}
         </Select>
-        <Select label="Agent" className="w-48" selectedKey={agent} onSelectionChange={filter(setAgent)}>
-          <SelectItem id={ALL}>Tous</SelectItem>
+        <Select label={tr('Agent')} className="w-48" selectedKey={agent} onSelectionChange={filter(setAgent)}>
+          <SelectItem id={ALL}>{tr('Tous')}</SelectItem>
           {RUNNERS.map((a) => (
             <SelectItem key={a} id={a}>
               {AGENT[a]}
@@ -95,12 +95,12 @@ export function ExecutionList({ projectId }: { projectId?: string }) {
               <ExecutionItems executions={executions} inProject={!!projectId} />
               {nextCursor && (
                 <Button className="mt-4" variant="secondary" onClick={() => setLimit(limit + 50)}>
-                  Voir plus ancien
+                  {tr('Voir plus ancien')}
                 </Button>
               )}
             </>
           ) : (
-            <p className="text-body-regular text-text-secondary">{status === ALL && agent === ALL ? 'Aucun agent n’a encore travaillé ici. Ouvre une tâche prête et choisis « Lancer l’agent ».' : 'Aucune exécution ne correspond à ces filtres.'}</p>
+            <p className="text-body-regular text-text-secondary">{status === ALL && agent === ALL ? tr('Aucun agent n’a encore travaillé ici. Ouvre une tâche prête et choisis « Lancer l’agent ».') : tr('Aucune exécution ne correspond à ces filtres.')}</p>
           )
         }
       </Loaded>

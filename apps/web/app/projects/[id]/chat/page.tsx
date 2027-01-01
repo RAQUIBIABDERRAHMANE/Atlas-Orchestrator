@@ -1,5 +1,5 @@
 'use client';
-import { type Conversation, type ConversationDetail, isActive } from '@atlas/shared';
+import { type Conversation, type ConversationDetail, isActive, tr } from '@atlas/shared';
 import { RiSendPlane2Line } from '@remixicon/react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { type FormEvent, type KeyboardEvent, type ReactNode, Suspense, useEffect, useRef, useState } from 'react';
@@ -53,7 +53,7 @@ function Composer({ projectId, disabled, onSend }: { projectId: string; disabled
     <form onSubmit={send} className={cx('flex flex-col gap-1.5 rounded-3xl border border-border-button-default bg-background-primary-default p-2.5 shadow-raised', dropping && 'outline-2 outline-offset-4 outline-dashed outline-border-focus-ring')}>
       <Drafts {...files} />
       <div className="flex items-end gap-2">
-        <PickFiles label="Joindre des fichiers" iconOnly disabled={sending} onPick={files.add} />
+        <PickFiles label={tr('Joindre des fichiers')} iconOnly disabled={sending} onPick={files.add} />
         <div
           className="min-w-0 flex-1"
           onKeyDown={onKeyDown}
@@ -64,13 +64,13 @@ function Composer({ projectId, disabled, onSend }: { projectId: string; disabled
             files.add(found);
           }}
         >
-          <Textarea aria-label="Message à Atlas" placeholder="Décris ton idée, une contrainte ou une décision" rows={1} autoResize maxRows={10} maxLength={20_000} value={text} onChange={setText} />
+          <Textarea aria-label={tr('Message à Atlas')} placeholder={tr('Décris ton idée, une contrainte ou une décision')} rows={1} autoResize maxRows={10} maxLength={20_000} value={text} onChange={setText} />
         </div>
         <Button type="submit" leadingIcon={RiSendPlane2Line} disabled={!ready}>
-          Envoyer
+          {tr('Envoyer')}
         </Button>
       </div>
-      <p className="px-1.5 text-caption-1-regular text-text-secondary max-sm:hidden">{dropping ? 'Lâche les fichiers pour les joindre.' : 'Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Colle ou glisse une image, un PDF ou un fichier de texte.'}</p>
+      <p className="px-1.5 text-caption-1-regular text-text-secondary max-sm:hidden">{dropping ? tr('Lâche les fichiers pour les joindre.') : tr('Entrée pour envoyer, Maj + Entrée pour aller à la ligne. Colle ou glisse une image, un PDF ou un fichier de texte.')}</p>
       <FormMessage>{error}</FormMessage>
     </form>
   );
@@ -113,7 +113,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
     <Loaded {...detail}>
       {({ messages }) => (
         <div className="flex flex-col gap-6">
-          <ol className="flex flex-col gap-6" aria-label="Messages">
+          <ol className="flex flex-col gap-6" aria-label={tr('Messages')}>
             <Arrivals>
             {messages.map((m) => (
               <Arrive key={m.id} id={`m${m.id}`} className={cx(String(m.id) === found && 'rounded-2xl ring-2 ring-border-focus-ring ring-offset-8 ring-offset-background-full', m.role === 'owner' && 'flex flex-col items-end')}>
@@ -122,7 +122,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
                     <Logo className="size-6" />
                   )}
                   <span>
-                    {m.role === 'owner' ? 'Toi' : 'Atlas'} · <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
+                    {m.role === 'owner' ? tr('Toi') : 'Atlas'} · <time dateTime={m.createdAt}>{formatDate(m.createdAt)}</time>
                   </span>
                 </p>
                 {m.role === 'owner' ? (
@@ -146,7 +146,7 @@ function Thread({ id, found, readOnly, desk, onAnswer }: { id: string; found: st
           </ol>
           {run && run.status !== 'Completed' && (
             <div key={`${run.id} ${run.status}`} className="enter-item">
-              <RunState run={run} busy="Atlas réfléchit" onChange={detail.reload} />
+              <RunState run={run} busy={tr('Atlas réfléchit')} onChange={detail.reload} />
             </div>
           )}
           <div ref={end} />
@@ -204,10 +204,10 @@ function ChatPage() {
               {current ? (
                 <Thread key={current.id} id={current.id} found={params.get('m')} readOnly={readOnly} desk={desk} onAnswer={onAnswer} />
               ) : readOnly ? (
-                <p className="text-body-regular text-text-secondary">Aucune conversation dans ce projet archivé.</p>
+                <p className="text-body-regular text-text-secondary">{tr('Aucune conversation dans ce projet archivé.')}</p>
               ) : (
                 <div className="flex flex-col gap-4">
-                  <p className="text-body-regular text-text-secondary">Explique ton projet à Atlas : l’idée, le but, les contraintes, ce qui existe déjà. Il te posera des questions pour cadrer la suite.</p>
+                  <p className="text-body-regular text-text-secondary">{tr('Explique ton projet à Atlas : l’idée, le but, les contraintes, ce qui existe déjà. Il te posera des questions pour cadrer la suite.')}</p>
                   <Desk projectId={project.id} desk={desk} messages={[]} talk={start} replying={false} />
                   <Composer projectId={project.id} disabled={false} onSend={(body) => start('messages', body)} />
                 </div>
@@ -217,7 +217,7 @@ function ChatPage() {
           );
         }}
       </Loaded>
-      <Panel title="Ce qui est décidé" className="lg:col-start-2 lg:row-start-2 2xl:sticky 2xl:top-6 2xl:col-start-3 2xl:row-start-1 2xl:max-h-[calc(100dvh-3rem)] 2xl:overflow-y-auto">
+      <Panel title={tr('Ce qui est décidé')} className="lg:col-start-2 lg:row-start-2 2xl:sticky 2xl:top-6 2xl:col-start-3 2xl:row-start-1 2xl:max-h-[calc(100dvh-3rem)] 2xl:overflow-y-auto">
         <Loaded data={desk.data} reload={desk.reload}>{({ items }) => <ItemsPanel items={items} readOnly={readOnly} onChange={desk.reload} />}</Loaded>
       </Panel>
     </div>

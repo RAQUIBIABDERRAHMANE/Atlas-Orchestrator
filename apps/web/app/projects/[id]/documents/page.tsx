@@ -1,5 +1,5 @@
 'use client';
-import { DOCUMENT_LABELS, type DocumentSummary, isActive } from '@atlas/shared';
+import { DOCUMENT_LABELS, type DocumentSummary, isActive, tr } from '@atlas/shared';
 import Link from 'next/link';
 import { DocumentChip } from '@/components/atlas/document-chip';
 import { useProject } from '@/components/atlas/project-context';
@@ -8,11 +8,11 @@ import { useApi, usePolling } from '@/lib/api';
 import { formatDate, RUN_STATUS } from '@/lib/labels';
 
 function describe({ latest, approvedNumber, run }: DocumentSummary) {
-  if (run && isActive(run.status)) return 'Atlas rédige…';
-  if (run && run.status !== 'Completed') return `Dernière rédaction : ${RUN_STATUS[run.status].toLowerCase()}`;
-  if (!latest) return 'Pas encore écrit';
-  const inForce = approvedNumber && approvedNumber !== latest.number ? ` · v${approvedNumber} reste en vigueur` : '';
-  return `v${latest.number} du ${formatDate(latest.createdAt)}${inForce}`;
+  if (run && isActive(run.status)) return tr('Atlas rédige…');
+  if (run && run.status !== 'Completed') return tr`Dernière rédaction : ${RUN_STATUS[run.status].toLowerCase()}`;
+  if (!latest) return tr('Pas encore écrit');
+  const inForce = approvedNumber && approvedNumber !== latest.number ? tr` · v${approvedNumber} reste en vigueur` : '';
+  return tr`v${latest.number} du ${formatDate(latest.createdAt)}${inForce}`;
 }
 
 export default function Documents() {
@@ -21,7 +21,7 @@ export default function Documents() {
   usePolling(!!documents.data?.some((d) => d.run && isActive(d.run.status)), documents.reload);
   return (
     <Panel>
-      <p className="mb-3 text-body-regular text-text-secondary">Un document approuvé sert de référence à Atlas. Commence par le PRD : les autres s’appuient dessus.</p>
+      <p className="mb-3 text-body-regular text-text-secondary">{tr('Un document approuvé sert de référence à Atlas. Commence par le PRD : les autres s’appuient dessus.')}</p>
       <Loaded {...documents}>
         {(all) => (
           <ul className="divide-y divide-separator-border">

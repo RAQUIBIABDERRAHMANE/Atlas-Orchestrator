@@ -1,4 +1,4 @@
-import type { Attention, CommandRequest, ExecutionSummary } from '@atlas/shared';
+import { type Attention, type CommandRequest, type ExecutionSummary, plural, tr } from '@atlas/shared';
 import { AGENT } from './labels';
 
 /** What the island can show, from the smallest shape to the largest. */
@@ -43,25 +43,24 @@ export function newsOf(before: Attention[], now: Attention[]): { text: string; p
   const known = new Set(before.map(keyOf));
   const fresh = now.filter((a) => a.kind === 'review' && !known.has(keyOf(a)));
   if (!fresh.length) return null;
-  if (fresh.length > 1) return { text: `${fresh.length} tâches sont prêtes à relire`, path: '/' };
-  return { text: `T-${fresh[0]!.taskNumber} est prête à relire`, path: fresh[0]!.path };
+  if (fresh.length > 1) return { text: tr`${fresh.length} tâches sont prêtes à relire`, path: '/' };
+  return { text: tr`T-${fresh[0]!.taskNumber} est prête à relire`, path: fresh[0]!.path };
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n > 1 ? many : one}`;
 
 /** The words of the small shape. */
 export function pillOf(executions: ExecutionSummary[], attention: Attention[], paused: boolean): string {
   const working = executions.filter((e) => e.status !== 'Queued').length;
   const read = attention.filter((a) => a.kind === 'review').length;
-  const words = [paused && 'En pause', working > 0 && plural(working, 'agent', 'agents'), read > 0 ? `${read} à relire` : attention.length > 0 && `${attention.length} à traiter`].filter(Boolean);
-  return words.join(' · ') || 'Aucun agent actif';
+  const words = [paused && tr('En pause'), working > 0 && plural(working, tr('agent'), tr('agents')), read > 0 ? tr`${read} à relire` : attention.length > 0 && tr`${attention.length} à traiter`].filter(Boolean);
+  return words.join(' · ') || tr('Aucun agent actif');
 }
 
 /** The title of the large shape. */
 export function headOf(a: Attention): string {
-  if (a.kind === 'blocked') return `T-${a.taskNumber} est bloquée`;
-  if (a.kind === 'silent') return `T-${a.taskNumber} : aucun signe de l’agent`;
-  if (a.kind === 'approval') return `À approuver : ${a.title}`;
+  if (a.kind === 'blocked') return tr`T-${a.taskNumber} est bloquée`;
+  if (a.kind === 'silent') return tr`T-${a.taskNumber} : aucun signe de l’agent`;
+  if (a.kind === 'approval') return tr`À approuver : ${a.title}`;
   return a.title;
 }
-export const askOf = (c: CommandRequest) => `${AGENT[c.agent]} demande à lancer une commande`;
+export const askOf = (c: CommandRequest) => tr`${AGENT[c.agent]} demande à lancer une commande`;

@@ -1,3 +1,4 @@
+import { tr } from '@atlas/shared';
 import { randomUUID } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
 import { Database } from './database.js';
@@ -17,7 +18,7 @@ export class Updates {
     this.db.transaction(() => {
       const now = new Date().toISOString();
       let id = this.db.sql.prepare('SELECT id FROM conversations WHERE project_id = ? ORDER BY updated_at DESC, rowid DESC LIMIT 1').get(projectId)?.id as string | undefined;
-      if (!id) this.db.sql.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run((id = randomUUID()), projectId, 'Suivi du projet', now, now);
+      if (!id) this.db.sql.prepare('INSERT INTO conversations VALUES (?, ?, ?, ?, ?)').run((id = randomUUID()), projectId, tr('Suivi du projet'), now, now);
       const { lastInsertRowid } = this.db.sql.prepare("INSERT INTO messages (conversation_id, role, content, created_at) VALUES (?, 'atlas', ?, ?)").run(id, content, now);
       this.db.sql.prepare('INSERT INTO chat_updates VALUES (?, ?, ?)').run(event, lastInsertRowid, now);
       this.db.sql.prepare('UPDATE conversations SET updated_at = ? WHERE id = ?').run(now, id);

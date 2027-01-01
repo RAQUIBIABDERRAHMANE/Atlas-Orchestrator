@@ -1,5 +1,5 @@
 'use client';
-import type { Conversation, MessageHit } from '@atlas/shared';
+import { type Conversation, type MessageHit, tr } from '@atlas/shared';
 import { RiAddLine, RiArrowDownSLine, RiSearchLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -35,13 +35,13 @@ function Hits({ projectId, q, onOpen }: { projectId: string; q: string; onOpen: 
     <Loaded {...hits}>
       {(found) =>
         found.length ? (
-          <ul aria-label="Messages trouvés" className="flex flex-col gap-0.5">
+          <ul aria-label={tr('Messages trouvés')} className="flex flex-col gap-0.5">
             {found.map((h) => (
               <li key={h.messageId}>
                 <Link className={cx(row, 'hover:bg-background-primary-hover')} href={`/projects/${projectId}/chat?c=${h.conversationId}&m=${h.messageId}`} onClick={onOpen}>
                   <span className="block truncate text-body-2-medium">{h.conversationTitle}</span>
                   <span className="block text-caption-1-regular text-text-secondary">
-                    {h.role === 'owner' ? 'Toi' : 'Atlas'} · {formatDate(h.createdAt)}
+                    {h.role === 'owner' ? tr('Toi') : 'Atlas'} · {formatDate(h.createdAt)}
                   </span>
                   <Snippet text={h.snippet} />
                 </Link>
@@ -49,7 +49,7 @@ function Hits({ projectId, q, onOpen }: { projectId: string; q: string; onOpen: 
             ))}
           </ul>
         ) : (
-          <p className="px-3 text-body-2-regular text-text-secondary">Aucun message ne contient ces mots.</p>
+          <p className="px-3 text-body-2-regular text-text-secondary">{tr('Aucun message ne contient ces mots.')}</p>
         )
       }
     </Loaded>
@@ -69,22 +69,22 @@ export function Conversations({ projectId, all, current, readOnly }: { projectId
   const base = `/projects/${projectId}/chat`;
   const close = () => setOpen(false);
   return (
-    <section aria-label="Conversations du projet" className="min-w-0">
+    <section aria-label={tr('Conversations du projet')} className="min-w-0">
       <Button variant="secondary" size="small" className="w-full justify-between lg:hidden" trailingIcon={RiArrowDownSLine} aria-expanded={open} aria-controls="conversations" onClick={() => setOpen(!open)}>
-        {`Conversations (${all.length})`}
+        {tr`Conversations (${all.length})`}
       </Button>
       <div id="conversations" className={cx('flex flex-col gap-2 max-lg:mt-3', !open && 'max-lg:hidden')}>
         {!readOnly && (
           <Button variant="secondary" size="small" leadingIcon={RiAddLine} onClick={() => (router.replace(`${base}?c=new`), close())}>
-            Nouvelle conversation
+            {tr('Nouvelle conversation')}
           </Button>
         )}
-        <Input aria-label="Chercher dans les messages" placeholder="Chercher" leadingIcon={RiSearchLine} maxLength={200} value={text} onChange={setText} />
+        <Input aria-label={tr('Chercher dans les messages')} placeholder={tr('Chercher')} leadingIcon={RiSearchLine} maxLength={200} value={text} onChange={setText} />
         <div className="max-h-[22rem] overflow-y-auto 2xl:max-h-[calc(100dvh-14rem)]">
           {q ? (
             <Hits projectId={projectId} q={q} onOpen={close} />
           ) : (
-            <ul aria-label="Conversations" className="flex flex-col gap-0.5">
+            <ul aria-label={tr('Conversations')} className="flex flex-col gap-0.5">
               {all.map((c) => (
                 <li key={c.id}>
                   <Link className={cx(row, c.id !== current && 'hover:bg-background-primary-hover')} href={`${base}?c=${c.id}`} aria-current={c.id === current ? 'true' : undefined} onClick={close}>

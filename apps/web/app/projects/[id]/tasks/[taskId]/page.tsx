@@ -1,5 +1,5 @@
 'use client';
-import type { ExecutionPage, Plan, Review, Task, TaskTransition } from '@atlas/shared';
+import { type ExecutionPage, type Plan, type Review, type Task, type TaskTransition, tr } from '@atlas/shared';
 import { RiDeleteBinLine, RiEditLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
@@ -44,7 +44,7 @@ export default function TaskPage() {
         <>
           <p className="mb-3">
             <Link href={`/projects/${project.id}/tasks`} className="rounded-sm text-body-medium text-text-secondary outline-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-              ← Toutes les tâches
+              {tr('← Toutes les tâches')}
             </Link>
           </p>
           <div className="mb-4 flex flex-wrap items-center gap-3">
@@ -57,33 +57,33 @@ export default function TaskPage() {
               </Chip>
             ) : (
               <>
-                {(task.status === 'In Review' || task.status === 'Testing') && task.attempts > 0 && <ButtonLink href={`/projects/${project.id}/tasks/${task.id}/review`} size="small">Relire le travail</ButtonLink>}
+                {(task.status === 'In Review' || task.status === 'Testing') && task.attempts > 0 && <ButtonLink href={`/projects/${project.id}/tasks/${task.id}/review`} size="small">{tr('Relire le travail')}</ButtonLink>}
                 {canAsk(task) && !tries.some((e) => !e.endedAt) && <LaunchButton task={task} again={tries.length > 0} />}
                 <StatusSelect task={task} onMove={move} className="w-36" />
                 <Button variant="secondary" size="small" leadingIcon={RiEditLine} onClick={() => setOpen('edit')}>
-                  Modifier
+                  {tr('Modifier')}
                 </Button>
                 {task.deletable && (
                   <Button variant="secondary" size="small" leadingIcon={RiDeleteBinLine} onClick={() => setOpen('delete')}>
-                    Supprimer
+                    {tr('Supprimer')}
                   </Button>
                 )}
               </>
             )}
           </div>
           {tries.length > 0 && (
-            <Panel title="Travail des agents" className="mb-6">
+            <Panel title={tr('Travail des agents')} className="mb-6">
               <ExecutionItems executions={tries} inTask />
               <p className="mt-3">
                 <Link href={`/projects/${project.id}/tasks/${task.id}/review`} className={`${TEXT_LINK} text-body-regular`}>
-                  Changements et vérifications
+                  {tr('Changements et vérifications')}
                 </Link>
               </p>
             </Panel>
           )}
           <TaskFiles projectId={project.id} taskId={task.id} readOnly={readOnly} />
           {!!reviews.data?.length && (
-            <Panel title="Revues" className="mb-6">
+            <Panel title={tr('Revues')} className="mb-6">
               <ReviewHistory reviews={reviews.data} />
             </Panel>
           )}
@@ -91,14 +91,14 @@ export default function TaskPage() {
             <Panel>
               <div className="mb-4">
                 <TaskFacts task={task} plan={all} />
-                {task.unblockCondition && <p className="mt-1 break-words text-body-2-regular">Débloquée quand : {task.unblockCondition}</p>}
+                {task.unblockCondition && <p className="mt-1 break-words text-body-2-regular">{tr`Débloquée quand : ${task.unblockCondition}`}</p>}
               </div>
               <TaskContent task={task} plan={all} />
               <p className="mt-4 border-t border-separator-border pt-4 text-caption-1-regular text-text-secondary">
-                {task.runId ? 'Proposée par Atlas' : 'Écrite par toi'} le {formatDate(task.createdAt)} · {task.approvedAt ? `approuvée le ${formatDate(task.approvedAt)}` : 'pas encore approuvée'}
+                {tr`${task.runId ? tr('Proposée par Atlas') : tr('Écrite par toi')} le ${formatDate(task.createdAt)} · ${task.approvedAt ? tr`approuvée le ${formatDate(task.approvedAt)}` : tr('pas encore approuvée')}`}
               </p>
             </Panel>
-            <Panel title="Historique des statuts">
+            <Panel title={tr('Historique des statuts')}>
               {transitions.length ? (
                 <ol className="flex flex-col gap-3">
                   {transitions.map((t) => (
@@ -106,17 +106,17 @@ export default function TaskPage() {
                       <p>
                         {TASK_STATUS[t.from].label} → <span className="text-body-medium">{TASK_STATUS[t.to].label}</span>
                       </p>
-                      {t.evidence && <p className="break-words">Preuve : {t.evidence}</p>}
-                      {t.overridden && <p>Acceptée sans preuve</p>}
+                      {t.evidence && <p className="break-words">{tr`Preuve : ${t.evidence}`}</p>}
+                      {t.overridden && <p>{tr('Acceptée sans preuve')}</p>}
                       {t.reason && <p className="break-words">{t.reason}</p>}
                       <p className="text-caption-1-regular text-text-secondary">
-                        {t.actor === 'atlas' ? 'Atlas' : 'Toi'} · <time dateTime={t.at}>{formatDate(t.at)}</time>
+                        {t.actor === 'atlas' ? 'Atlas' : tr('Toi')} · <time dateTime={t.at}>{formatDate(t.at)}</time>
                       </p>
                     </li>
                   ))}
                 </ol>
               ) : (
-                <p className="text-body-regular text-text-secondary">Aucun changement pour l’instant.</p>
+                <p className="text-body-regular text-text-secondary">{tr('Aucun changement pour l’instant.')}</p>
               )}
             </Panel>
           </div>
@@ -125,18 +125,18 @@ export default function TaskPage() {
           <AlertDialog
             isOpen={open === 'delete'}
             onOpenChange={(on) => setOpen(on ? 'delete' : null)}
-            title={`Supprimer T-${task.number} ?`}
-            description="La tâche disparaît du plan. Le journal garde la trace de la suppression."
-            confirmLabel="Supprimer"
-            cancelLabel="Annuler"
-            pendingLabel="Suppression…"
+            title={tr`Supprimer T-${task.number} ?`}
+            description={tr('La tâche disparaît du plan. Le journal garde la trace de la suppression.')}
+            confirmLabel={tr('Supprimer')}
+            cancelLabel={tr('Annuler')}
+            pendingLabel={tr('Suppression…')}
             onConfirm={async () => {
               try {
                 deleted.current = true;
                 await api('DELETE', `/tasks/${task.id}?version=${task.version}`);
               } catch (e) {
                 deleted.current = false;
-                toast('Suppression impossible', { status: 'error', description: messageOf(e) });
+                toast(tr('Suppression impossible'), { status: 'error', description: messageOf(e) });
                 throw e;
               }
               router.push(`/projects/${project.id}/tasks`);

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, HttpCode, HttpException, Inject, Injectable, Logger, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type DeskExtras, type AutopilotState, autopilotSchema, type CheckRun, type Conflict, type Execution, isRunner, type Project, type Task } from '@atlas/shared';
+import { autopilotSchema, type AutopilotState, type CheckRun, type Conflict, type DeskExtras, type Execution, inAnyLanguage, isRunner, type Project, type Task, tr } from '@atlas/shared';
 import { Agents } from './agents.js';
 import { Checks } from './checks.js';
 import { Chat } from './chat.js';
@@ -117,7 +117,7 @@ export class Autopilot implements OnModuleDestroy {
   }
 
   private trouble(projectId: string, taskId: string | null, error: unknown) {
-    const reason = error instanceof GitProblem || error instanceof HttpException ? error.message : 'Erreur interne d’Atlas. Le détail est dans le journal du serveur.';
+    const reason = error instanceof GitProblem || error instanceof HttpException ? error.message : tr('Erreur interne d’Atlas. Le détail est dans le journal du serveur.');
     const known = this.problems.get(taskId ?? projectId);
     this.problems.set(taskId ?? projectId, { projectId, taskId, reason, until: Date.now() + RETRY_MS });
     if (known?.reason !== reason) this.pages.changed();
@@ -127,7 +127,7 @@ export class Autopilot implements OnModuleDestroy {
   }
 
   private async step(project: Project) {
-    if (project.repositoryState !== 'git') throw new GitProblem('Le dossier du projet n’est pas un dépôt Git. Indique-le dans les réglages du projet.');
+    if (project.repositoryState !== 'git') throw new GitProblem(tr('Le dossier du projet n’est pas un dépôt Git. Indique-le dans les réglages du projet.'));
     // The owner leads: Atlas only finishes the conflicts it was asked to solve.
     const only = project.autopilot ? null : this.conflicts.lately(project.id);
     if (!only) await this.takeOut(project);
@@ -155,8 +155,8 @@ export class Autopilot implements OnModuleDestroy {
       if (task.status !== 'Cancelled' && !(review?.result === 'Rejected' && (review.created_at as string) >= piece.createdAt)) continue;
       const built = await this.combined.drop(project, task);
       this.planning.refresh(project.id);
-      const because = task.status === 'Cancelled' ? 'annulée' : 'refusée';
-      this.say(project.id, `removed:${task.id}:${piece.commit}`, `${name(task)} est ${because} : son travail n’est plus réuni aux autres.${built.length ? `\n\n${built.length > 1 ? 'Ces tâches ont été construites dessus' : 'Cette tâche a été construite dessus'} : ${built.join(', ')}. Relis-${built.length > 1 ? 'les' : 'la'} : refuse ce qui n’a plus de sens, l’agent le refera.` : ''}`);
+      const because = task.status === 'Cancelled' ? tr('annulée') : tr('refusée');
+      this.say(project.id, `removed:${task.id}:${piece.commit}`, `${tr`${name(task)} est ${because} : son travail n’est plus réuni aux autres.`}${!built.length ? '' : `\n\n${built.length > 1 ? tr`Ces tâches ont été construites dessus : ${built.join(', ')}. Relis-les : refuse ce qui n’a plus de sens, l’agent le refera.` : tr`Cette tâche a été construite dessus : ${built[0]}. Relis-la : refuse ce qui n’a plus de sens, l’agent le refera.`}`}`);
     }
   }
 
@@ -178,41 +178,41 @@ export class Autopilot implements OnModuleDestroy {
       const problem = this.toCombine(project.id, piece, commit) ? await this.combine(project, task, commit) : piece!.problem;
       const conflict = problem && this.conflictOf(project.id, task.id);
       if (conflict) return this.solve(project, task, conflict);
-      if (problem) this.say(project.id, `apart:${task.id}:${commit}`, `${name(task)} est acceptée, mais son travail n’est pas réuni aux autres. ${problem} Les tâches qui en dépendent attendent.`);
+      if (problem) this.say(project.id, `apart:${task.id}:${commit}`, tr`${name(task)} est acceptée, mais son travail n’est pas réuni aux autres. ${problem} Les tâches qui en dépendent attendent.`);
       return;
     }
     const e = this.executions.get(last.id as string);
     if (task.status === 'Blocked' && (task.blockedFrom !== 'In Progress' || e.status === 'Completed')) return;
-    if (task.status === 'Blocked') return this.tell(project, task, e, `n’a pas abouti. ${e.error ?? ''} Regarde sa carte ci-dessous : tu peux relancer l’agent, avec une consigne si besoin.`);
+    if (task.status === 'Blocked') return this.tell(project, task, e, tr`n’a pas abouti. ${e.error ?? ''} Regarde sa carte ci-dessous : tu peux relancer l’agent, avec une consigne si besoin.`);
     if (task.status !== 'In Review' && task.status !== 'Testing') return;
     // Decided on this very attempt already, or moved by hand.
-    if (e.status !== 'Completed') return this.tell(project, task, e, `s’est terminée de façon incertaine. ${e.error ?? ''} Relis-la avant de continuer.`);
+    if (e.status !== 'Completed') return this.tell(project, task, e, tr`s’est terminée de façon incertaine. ${e.error ?? ''} Relis-la avant de continuer.`);
     const commit = e.headAfter;
-    if (!commit || (!e.files.length && !merge)) return this.tell(project, task, e, `est terminée, mais elle n’apporte aucun changement enregistré. ${e.notices.join(' ')} Relis-la et décide.`);
-    if (e.notices.some((n) => n.includes(SETTINGS_CHANGED))) return this.tell(project, task, e, 'est terminée, mais les réglages Git du dépôt ont changé pendant ce temps. Vérifie-les, puis relis ce travail : je ne le réunis pas sans toi.');
+    if (!commit || (!e.files.length && !merge)) return this.tell(project, task, e, tr`est terminée, mais elle n’apporte aucun changement enregistré. ${e.notices.join(' ')} Relis-la et décide.`);
+    if (e.notices.some((n) => inAnyLanguage(SETTINGS_CHANGED).some((text) => n.includes(text)))) return this.tell(project, task, e, tr('est terminée, mais les réglages Git du dépôt ont changé pendant ce temps. Vérifie-les, puis relis ce travail : je ne le réunis pas sans toi.'));
     if (piece?.commit === commit && !this.toCombine(project.id, piece, commit)) return this.told(project, task, e, piece.problem);
-    if (!project.checks.length && merge) return this.tell(project, task, e, `ne contredit plus les autres travaux : ${this.by(merge.executionId)} les deux. Ce projet n’a aucune vérification automatique : relis ce qui a été gardé, puis accepte-la pour que je la réunisse au reste.`);
-    if (!project.checks.length) return this.tell(project, task, e, 'est terminée. Ce projet n’a aucune vérification automatique : les tâches suivantes attendent que tu acceptes ce travail.');
+    if (!project.checks.length && merge) return this.tell(project, task, e, tr`ne contredit plus les autres travaux : ${this.by(merge.executionId)} les deux. Ce projet n’a aucune vérification automatique : relis ce qui a été gardé, puis accepte-la pour que je la réunisse au reste.`);
+    if (!project.checks.length) return this.tell(project, task, e, tr('est terminée. Ce projet n’a aucune vérification automatique : les tâches suivantes attendent que tu acceptes ce travail.'));
     if (this.checks.active(task.id)) return;
 
     const runs = this.checks.latest(task.id, commit, project);
     const failed = runs.filter((r): r is CheckRun => r?.status === 'Failed' || r?.status === 'Timed Out');
-    const names = failed.map((r) => `« ${r.name} »`).join(', ');
+    const names = failed.map((r) => tr`« ${r.name} »`).join(', ');
     if (failed.length) {
       const again = this.db.sql.prepare("SELECT 1 FROM executions WHERE task_id = ?1 AND cause = 'checks' AND attempt > (SELECT max(x.attempt) FROM executions x WHERE x.task_id = ?1 AND (x.automatic = 0 OR EXISTS (SELECT 1 FROM conflicts c WHERE c.execution_id = x.id)))").get(task.id);
-      if (again) return this.tell(project, task, e, `a encore échoué à la vérification ${names}. Je m’arrête là : relis son travail et décide.`);
+      if (again) return this.tell(project, task, e, tr`a encore échoué à la vérification ${names}. Je m’arrête là : relis son travail et décide.`);
       if (this.paused(project.id) || this.waits(task.id)) return;
       return this.attempt(project, task, async () => {
-        await this.executions.sendBack(task.id, `Vérification échouée : ${names}`);
-        this.tell(project, task, e, `a échoué à la vérification ${names}. Je l’ai renvoyée à l’agent avec le détail de l’erreur.`);
+        await this.executions.sendBack(task.id, tr`Vérification échouée : ${names}`);
+        this.tell(project, task, e, tr`a échoué à la vérification ${names}. Je l’ai renvoyée à l’agent avec le détail de l’erreur.`);
       });
     }
     const stopped = runs.find((r) => r?.status === 'Not Run' || r?.status === 'Cancelled');
-    if (stopped) return this.tell(project, task, e, `est terminée, mais la vérification « ${stopped.name} » n’a pas été faite. ${stopped.error ?? ''} Relance-la ou décide toi-même.`);
-    if (runs.every((r) => r?.status === 'Passed') && alone) return this.tell(project, task, e, 'ne contredit plus ta branche, et les vérifications passent. Relis ce qui a été gardé, puis décide.');
+    if (stopped) return this.tell(project, task, e, tr`est terminée, mais la vérification « ${stopped.name} » n’a pas été faite. ${stopped.error ?? ''} Relance-la ou décide toi-même.`);
+    if (runs.every((r) => r?.status === 'Passed') && alone) return this.tell(project, task, e, tr('ne contredit plus ta branche, et les vérifications passent. Relis ce qui a été gardé, puis décide.'));
     if (runs.every((r) => r?.status === 'Passed')) return this.told(project, task, e, await this.combine(project, task, commit));
     const batches = this.db.sql.prepare('SELECT count(DISTINCT batch) AS n FROM check_runs WHERE preview = 0 AND task_id = ? AND commit_hash = ?').get(task.id, commit)!.n as number;
-    if (batches >= MAX_BATCHES) return this.tell(project, task, e, 'est terminée, mais ses vérifications ont été coupées plusieurs fois. Relance-les ou décide toi-même.');
+    if (batches >= MAX_BATCHES) return this.tell(project, task, e, tr('est terminée, mais ses vérifications ont été coupées plusieurs fois. Relance-les ou décide toi-même.'));
     if (this.paused(project.id) || this.waits(task.id)) return;
     await this.attempt(project, task, async () => void (await this.checks.run(task.id, { commit }, 'atlas')));
   }
@@ -220,15 +220,15 @@ export class Autopilot implements OnModuleDestroy {
   // Two pieces of work that contradict each other
 
   private conflictOf = (projectId: string, taskId: string) => this.combined.pieces(projectId).find((p) => p.taskId === taskId)?.conflict ?? null;
-  private by = (executionId: string) => (this.conflicts.of(executionId)!.byOwner ? 'tu as réuni' : `${this.agents.info(this.executions.get(executionId).agent).name} a réuni`);
-  private sides = (_: string) => 'les autres travaux';
+  private by = (executionId: string) => (this.conflicts.of(executionId)!.byOwner ? tr('tu as réuni') : tr`${this.agents.info(this.executions.get(executionId).agent).name} a réuni`);
+  private sides = (_: string) => tr('les autres travaux');
 
   /** The last try left the work as it was. It may fit by now, or it needs one more. */
   private async unsolved(project: Project, task: Task, piece: Piece | undefined, ours: string | null) {
     if (piece) {
       const problem = this.toCombine(project.id, piece, piece.commit) ? await this.combine(project, task, piece.commit) : piece.problem;
-      if (!problem) return this.say(project.id, `joined:${task.id}:${piece.commit}`, `${name(task)} ne contredit plus rien : son travail est réuni aux autres.`);
-      if (!this.conflictOf(project.id, task.id)) return this.say(project.id, `apart:${task.id}:${piece.commit}`, `${name(task)} n’est pas réunie aux autres. ${problem}`);
+      if (!problem) return this.say(project.id, `joined:${task.id}:${piece.commit}`, tr`${name(task)} ne contredit plus rien : son travail est réuni aux autres.`);
+      if (!this.conflictOf(project.id, task.id)) return this.say(project.id, `apart:${task.id}:${piece.commit}`, tr`${name(task)} n’est pas réunie aux autres. ${problem}`);
     } else if (!ours) return;
     await this.solve(project, task, this.conflictOf(project.id, task.id));
   }
@@ -241,10 +241,10 @@ export class Autopilot implements OnModuleDestroy {
     const last = recent[0];
     if (last && !last.ended) return;
     const event = `conflict:${last?.executionId}`;
-    if (last?.result === 'stopped') return this.say(project.id, event, `${name(task)} : tu as arrêté la réunion des deux travaux. Rien n’est perdu, son travail d’avant est intact. Choisis la suite sur la carte du conflit.`);
-    if (last?.result === 'question') return this.say(project.id, event, `${name(task)} : les deux travaux ne vont pas ensemble, et ${this.agents.info(last.agent).name} te demande quoi garder :\n\n${last.question!.replace(/^/gm, '> ')}\n\nRéponds sur la carte du conflit.`);
+    if (last?.result === 'stopped') return this.say(project.id, event, tr`${name(task)} : tu as arrêté la réunion des deux travaux. Rien n’est perdu, son travail d’avant est intact. Choisis la suite sur la carte du conflit.`);
+    if (last?.result === 'question') return this.say(project.id, event, tr`${name(task)} : les deux travaux ne vont pas ensemble, et ${this.agents.info(last.agent).name} te demande quoi garder :\n\n${last.question!.replace(/^/gm, '> ')}\n\nRéponds sur la carte du conflit.`);
     const failed = recent.filter((t) => t.result === 'failed' && t.status !== 'Interrupted');
-    if (failed.length >= 2 || tries.filter((t) => t.automatic).length >= MAX_SOLVES) return this.say(project.id, `${event}:stop`, `${name(task)} : je n’ai pas réussi à la réunir aux autres${conflict ? ` (${sidesOf(conflict)}, dans ${conflict.files.join(', ')})` : ''}. ${last?.error ?? ''} Son travail est intact. Sur la carte du conflit, donne une consigne, choisis un autre agent, ou règle-le toi-même.`);
+    if (failed.length >= 2 || tries.filter((t) => t.automatic).length >= MAX_SOLVES) return this.say(project.id, `${event}:stop`, tr`${name(task)} : je n’ai pas réussi à la réunir aux autres${conflict ? tr` (${sidesOf(conflict)}, dans ${conflict.files.join(', ')})` : ''}. ${last?.error ?? ''} Son travail est intact. Sur la carte du conflit, donne une consigne, choisis un autre agent, ou règle-le toi-même.`);
     if (this.paused(project.id) || this.waits(task.id) || this.conflicts.busy(project.id, task.id, project.checks.length > 0)) return;
     // What it was built on must fit first.
     const satisfied = this.planning.satisfied(project.id);
@@ -253,8 +253,8 @@ export class Autopilot implements OnModuleDestroy {
       const agent = last?.agent ?? tries[0]?.agent ?? null;
       const e = await this.executions.solve(task.id, { version: task.version, agent, instructions: last?.instructions ?? '', mine: false }, 'atlas');
       const who = this.agents.info(e.agent).name;
-      if (last) this.say(project.id, `conflict:${e.id}:start`, `${name(task)} : le conflit n’est pas réglé. ${last.error ?? ''} ${who} fait un nouvel essai, avec cette erreur sous les yeux.`);
-      else this.say(project.id, `conflict:${e.id}:start`, `${name(task)} est prête, mais contredit ${conflict ? `${sidesOf(conflict)}, dans : ${conflict.files.join(', ')}` : 'un autre travail'}. ${who} réunit les deux, puis je vérifie le résultat.${task.status === 'Done' ? ' Tu l’avais acceptée : tu reliras la version réunie avant de l’accepter à nouveau.' : ''}`);
+      if (last) this.say(project.id, `conflict:${e.id}:start`, tr`${name(task)} : le conflit n’est pas réglé. ${last.error ?? ''} ${who} fait un nouvel essai, avec cette erreur sous les yeux.`);
+      else this.say(project.id, `conflict:${e.id}:start`, tr`${name(task)} est prête, mais contredit ${conflict ? tr`${sidesOf(conflict)}, dans : ${conflict.files.join(', ')}` : tr('un autre travail')}. ${who} réunit les deux, puis je vérifie le résultat.${task.status === 'Done' ? tr(' Tu l’avais acceptée : tu reliras la version réunie avant de l’accepter à nouveau.') : ''}`);
     });
   }
 
@@ -276,11 +276,11 @@ export class Autopilot implements OnModuleDestroy {
   private told(project: Project, task: Task, e: Execution, problem: string | null) {
     const conflict = problem && this.conflictOf(project.id, task.id);
     if (conflict) return this.solve(project, task, conflict);
-    if (problem) return this.tell(project, task, e, `a réussi les vérifications, mais je n’ai pas pu la réunir aux autres. ${problem} Refuse-la pour que l’agent la refasse à partir du travail réuni.`);
+    if (problem) return this.tell(project, task, e, tr`a réussi les vérifications, mais je n’ai pas pu la réunir aux autres. ${problem} Refuse-la pour que l’agent la refasse à partir du travail réuni.`);
     const next = this.planning.tasks(project.id).filter((t) => t.dependsOn.includes(task.id) && (t.status === 'Ready' || t.status === 'In Progress'));
     const merge = e.conflict ? this.conflicts.of(e.id)! : null;
-    if (merge?.files.length) return this.tell(project, task, e, `: le conflit est réglé dans ${merge.files.map((f) => f.path).join(', ')}, et les vérifications passent. Son travail est réuni aux autres.${next.length ? ` La suite peut avancer : ${refs(next)}.` : ''} Relis ce qui a été gardé de chaque côté quand tu veux.`);
-    this.tell(project, task, e, `est terminée et vérifiée (${project.checks.map((c) => c.name).join(', ')}). Son travail est réuni aux autres.${next.length ? ` La suite peut avancer : ${refs(next)}.` : ''} Tu peux la relire quand tu veux.`);
+    if (merge?.files.length) return this.tell(project, task, e, tr`: le conflit est réglé dans ${merge.files.map((f) => f.path).join(', ')}, et les vérifications passent. Son travail est réuni aux autres.${next.length ? tr` La suite peut avancer : ${refs(next)}.` : ''} Relis ce qui a été gardé de chaque côté quand tu veux.`);
+    this.tell(project, task, e, tr`est terminée et vérifiée (${project.checks.map((c) => c.name).join(', ')}). Son travail est réuni aux autres.${next.length ? tr` La suite peut avancer : ${refs(next)}.` : ''} Tu peux la relire quand tu veux.`);
   }
 
   // What can start
@@ -307,7 +307,7 @@ export class Autopilot implements OnModuleDestroy {
       // « Next.js » looks like a file and is none: without a folder, the project must have it.
       const both = [...same.filter((f) => f.includes('/')), ...(await tracked({ repo: project.repositoryPath! }, same.filter((f) => !f.includes('/'))))];
       if (!both.length) continue;
-      this.say(project.id, `hold:${task.id}:${other.id}`, `${name(task)} attend la fin de T-${other.number} : les deux parlent de ${both.join(', ')}. Je les lance l’une après l’autre pour éviter un conflit.`);
+      this.say(project.id, `hold:${task.id}:${other.id}`, tr`${name(task)} attend la fin de T-${other.number} : les deux parlent de ${both.join(', ')}. Je les lance l’une après l’autre pour éviter un conflit.`);
       return true;
     }
     return false;
@@ -339,10 +339,10 @@ export class Autopilot implements OnModuleDestroy {
 
   /** One message for each attempt. The agent's own words are quoted, never mixed with what Atlas knows. */
   private tell(project: Project, task: Task, e: Execution, what: string) {
-    const files = e.files.length ? `${e.files.length} fichier${e.files.length > 1 ? 's' : ''} modifié${e.files.length > 1 ? 's' : ''} par ${this.agents.info(e.agent).name}.` : '';
+    const files = e.files.length ? tr`${e.files.length} {0|fichier modifié|fichiers modifiés} par ${this.agents.info(e.agent).name}.` : '';
     const report = e.summary?.trim();
     const cut = report && report.length > REPORT ? `${report.slice(0, REPORT).trimEnd()} […]` : report;
-    this.say(project.id, `attempt:${e.id}`, [`${name(task)} ${what.trim()}`, files, cut && `Compte rendu de l’agent, non vérifié :\n\n${cut.replace(/^/gm, '> ')}`].filter(Boolean).join('\n\n'));
+    this.say(project.id, `attempt:${e.id}`, [`${name(task)} ${what.trim()}`, files, cut && tr`Compte rendu de l’agent, non vérifié :\n\n${cut.replace(/^/gm, '> ')}`].filter(Boolean).join('\n\n'));
   }
 
   private say(projectId: string, event: string, content: string) {

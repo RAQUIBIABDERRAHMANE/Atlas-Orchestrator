@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Body, ConflictException, Controller, HttpCode, HttpException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type CheckRun, type CheckStatus, type Diagnostic, type Project, type ProjectCheck, runChecksSchema, t, type Task } from '@atlas/shared';
+import { type CheckRun, type CheckStatus, type Diagnostic, type Project, type ProjectCheck, runChecksSchema, type Task, tr } from '@atlas/shared';
 import type { z } from 'zod';
 import { Audit } from './audit.js';
 import { Database } from './database.js';
@@ -70,7 +70,7 @@ export class Checks implements OnModuleDestroy {
     for (const r of this.db.sql.prepare('SELECT * FROM check_runs WHERE ended_at IS NULL ORDER BY rowid').all() as Row[]) {
       const pid = r.pid as number | null;
       const gone = !pid || (await stopLeftovers(pid, r.process_started as number));
-      this.end(r.id as string, { status: 'Interrupted', error: `Atlas s’est arrêté avant la fin.${gone ? '' : ` Le programme (numéro ${pid}) tourne peut-être encore : ferme-le dans le Gestionnaire des tâches.`}` });
+      this.end(r.id as string, { status: 'Interrupted', error: tr`Atlas s’est arrêté avant la fin.${gone ? '' : tr` Le programme (numéro ${pid}) tourne peut-être encore : ferme-le dans le Gestionnaire des tâches.`}` });
     }
     this.open = true;
   }
@@ -110,18 +110,18 @@ export class Checks implements OnModuleDestroy {
 
   /** Why checks cannot start now; null when they can. */
   blocker(task: Task, project: Project): string | null {
-    if (project.status !== 'Archived' && !project.checks.length) return 'Aucune vérification n’est écrite dans les réglages du projet.';
+    if (project.status !== 'Archived' && !project.checks.length) return tr('Aucune vérification n’est écrite dans les réglages du projet.');
     return this.unavailable(task, project);
   }
   /** Why no command can run on this work now, a check or the build of a preview. */
   unavailable(task: Task, project: Project): string | null {
     const w = this.workspaces.ofTask(task.id);
-    if (project.status === 'Archived') return 'Ce projet est archivé.';
-    if (!w || !existsSync(w.path)) return 'Cette tâche n’a pas de copie de travail où lancer les vérifications.';
-    if (task.status === 'Done' || task.status === 'Cancelled') return 'Cette tâche est fermée.';
-    if (this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(task.id)) return 'Un agent travaille sur cette tâche, ou va commencer.';
-    if (this.active(task.id)) return 'Les vérifications sont déjà en cours.';
-    if (this.paused(project.id)) return 'Atlas ou ce projet est en pause.';
+    if (project.status === 'Archived') return tr('Ce projet est archivé.');
+    if (!w || !existsSync(w.path)) return tr('Cette tâche n’a pas de copie de travail où lancer les vérifications.');
+    if (task.status === 'Done' || task.status === 'Cancelled') return tr('Cette tâche est fermée.');
+    if (this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(task.id)) return tr('Un agent travaille sur cette tâche, ou va commencer.');
+    if (this.active(task.id)) return tr('Les vérifications sont déjà en cours.');
+    if (this.paused(project.id)) return tr('Atlas ou ce projet est en pause.');
     return null;
   }
 
@@ -131,7 +131,7 @@ export class Checks implements OnModuleDestroy {
 
   /** The website of the project, built to be looked at. It uses the same isolation, the same places and the same limits. */
   buildPreview(taskId: string, commit: string, command: string, isolated: boolean) {
-    return this.begin(taskId, commit, 'owner', true, (task, project) => this.unavailable(task, project), () => [{ name: t('Aperçu du site'), command, isolated }]);
+    return this.begin(taskId, commit, 'owner', true, (task, project) => this.unavailable(task, project), () => [{ name: tr('Aperçu du site'), command, isolated }]);
   }
   latestPreview(taskId: string, commit: string, command: string, isolated: boolean): CheckRun | null {
     const row = this.db.sql.prepare('SELECT * FROM check_runs WHERE preview = 1 AND task_id = ? AND commit_hash = ? AND command = ? AND isolated = ? ORDER BY rowid DESC LIMIT 1').get(taskId, commit, command, isolated ? 1 : 0) as Row | undefined;
@@ -157,11 +157,11 @@ export class Checks implements OnModuleDestroy {
       const { task, project } = this.find(taskId);
       refuse(blocker(task, project));
       const chosen = choose(project);
-      if (!chosen.length) throw new NotFoundException('Cette vérification n’existe plus dans les réglages du projet.');
+      if (!chosen.length) throw new NotFoundException(tr('Cette vérification n’existe plus dans les réglages du projet.'));
       const now = new Date().toISOString();
       const insert = this.db.sql.prepare('INSERT INTO check_runs (id, batch, project_id, task_id, workspace_id, commit_hash, name, command, isolated, preview, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
       for (const c of chosen) insert.run(randomUUID(), batch, project.id, task.id, w.id, commit, c.name, c.command, c.isolated ? 1 : 0, preview ? 1 : 0, now);
-      const names = chosen.map((c) => `${c.name}${c.isolated ? '' : ' (sans isolation)'}`);
+      const names = chosen.map((c) => `${c.name}${c.isolated ? '' : tr(' (sans isolation)')}`);
       this.audit.record({ actor, action: 'check.started', objectType: 'check', objectId: batch, objectLabel: label(task), projectId: project.id, before: null, after: { checks: names, commit } }, now);
     });
     this.pump();
@@ -173,9 +173,9 @@ export class Checks implements OnModuleDestroy {
   async unclean(w: WorkspaceRow, commit: string): Promise<string | null> {
     try {
       const now = await checkout(placeOf(w));
-      if (now.branch !== w.branch) return `La copie de travail n’est plus sur la branche ${w.branch}.`;
-      if (now.commit !== commit) return 'Le travail a changé depuis l’affichage. Recharge la page.';
-      if (now.files.length) return `La copie contient ${now.files.length > 1 ? `${now.files.length} modifications non enregistrées` : 'une modification non enregistrée'} (${now.files.slice(0, 3).map((f) => f.path).join(', ')}). Annule-les ou enregistre-les dans un commit d’abord.`;
+      if (now.branch !== w.branch) return tr`La copie de travail n’est plus sur la branche ${w.branch}.`;
+      if (now.commit !== commit) return tr('Le travail a changé depuis l’affichage. Recharge la page.');
+      if (now.files.length) return tr`La copie contient ${now.files.length > 1 ? tr`${now.files.length} modifications non enregistrées` : tr('une modification non enregistrée')} (${now.files.slice(0, 3).map((f) => f.path).join(', ')}). Annule-les ou enregistre-les dans un commit d’abord.`;
       return null;
     } catch (error) {
       if (error instanceof GitProblem) return error.message;
@@ -197,7 +197,7 @@ export class Checks implements OnModuleDestroy {
         const done = this.work(batch, abort.signal)
           .catch((error: unknown) => {
             if (!(error instanceof HttpException) && !(error instanceof GitProblem)) this.logger.error(error);
-            for (const c of this.ofBatch(batch)) this.end(c.id, { status: 'Not Run', error: error instanceof GitProblem ? error.message : 'Erreur interne d’Atlas. Le détail est dans le journal du serveur.' });
+            for (const c of this.ofBatch(batch)) this.end(c.id, { status: 'Not Run', error: error instanceof GitProblem ? error.message : tr('Erreur interne d’Atlas. Le détail est dans le journal du serveur.') });
           })
           .finally(() => {
             this.live.delete(batch);
@@ -215,12 +215,12 @@ export class Checks implements OnModuleDestroy {
     const rows = this.db.sql.prepare("SELECT * FROM check_runs WHERE batch = ? AND status = 'Queued' ORDER BY rowid").all(batch) as Row[];
     const w = this.workspaces.ofTask(rows[0]!.task_id as string);
     const proof = rows.some((r) => r.isolated === 1) ? await this.sandbox.prove() : null;
-    let stop: string | null = w ? null : 'La copie de travail a été retirée.';
+    let stop: string | null = w ? null : tr('La copie de travail a été retirée.');
     for (const r of rows) {
       const id = r.id as string;
       if (signal.aborted) this.end(id, this.stopped(signal));
       else if (stop) this.end(id, { status: 'Not Run', error: stop });
-      else if (r.isolated === 1 && !proof!.ok) this.end(id, { status: 'Not Run', error: `Pas lancée, car l’isolation ne fonctionne pas sur ce PC. ${proof!.detail}` });
+      else if (r.isolated === 1 && !proof!.ok) this.end(id, { status: 'Not Run', error: tr`Pas lancée, car l’isolation ne fonctionne pas sur ce PC. ${proof!.detail}` });
       else {
         stop = await this.unclean(w!, r.commit_hash as string);
         this.end(id, stop ? { status: 'Not Run', error: stop } : await this.one(r, w!, signal));
@@ -228,7 +228,7 @@ export class Checks implements OnModuleDestroy {
     }
   }
 
-  private stopped = (signal: AbortSignal): Result => (signal.reason === 'shutdown' ? { status: 'Interrupted', error: 'Atlas s’est arrêté avant la fin.' } : { status: 'Cancelled', error: String(signal.reason) });
+  private stopped = (signal: AbortSignal): Result => (signal.reason === 'shutdown' ? { status: 'Interrupted', error: tr('Atlas s’est arrêté avant la fin.') } : { status: 'Cancelled', error: String(signal.reason) });
 
   private async one(r: Row, w: WorkspaceRow, signal: AbortSignal): Promise<Result> {
     const minutes = this.settings.get().values.checkTimeoutMinutes;
@@ -245,17 +245,17 @@ export class Checks implements OnModuleDestroy {
       onData: (text) => (output = (output + text).slice(-OUTPUT_LIMIT * 2)),
     });
     const text = redactLog(plain(output)).trim();
-    const notices = gone ? [] : [`Le programme (numéro ${pid}) n’a pas pu être arrêté. Ferme-le dans le Gestionnaire des tâches.`];
+    const notices = gone ? [] : [tr`Le programme (numéro ${pid}) n’a pas pu être arrêté. Ferme-le dans le Gestionnaire des tâches.`];
     const after = await this.workspaces.before(w);
     notices.push(...this.workspaces.unexpected(w.repositoryPath, before, after.repository));
     const { files } = await checkout(placeOf(w));
-    if (files.length) notices.push(`Cette vérification a modifié la copie de travail : ${files.slice(0, 5).map((f) => f.path).join(', ')}${files.length > 5 ? ` et ${files.length - 5} autres` : ''}.`);
-    const result = { exitCode: code, output: text.length > OUTPUT_LIMIT ? `[… début coupé par Atlas]\n${text.slice(-OUTPUT_LIMIT)}` : text, notices };
+    if (files.length) notices.push(tr`Cette vérification a modifié la copie de travail : ${files.slice(0, 5).map((f) => f.path).join(', ')}${files.length > 5 ? tr` et ${files.length - 5} autres` : ''}.`);
+    const result = { exitCode: code, output: text.length > OUTPUT_LIMIT ? tr`[… début coupé par Atlas]\n${text.slice(-OUTPUT_LIMIT)}` : text, notices };
     if (signal.aborted) return { ...result, ...this.stopped(signal) };
-    if (problem === 'timeout') return { ...result, status: 'Timed Out', error: `Pas terminée après ${minutes} minute${minutes > 1 ? 's' : ''}.` };
-    if (problem || !pid) return { ...result, status: 'Not Run', error: `La commande n’a pas démarré. ${redactLog(stderr).slice(0, 300)}`.trim() };
-    if (after.head !== r.commit_hash) return { ...result, status: 'Failed', error: 'La commande a changé le commit de la copie : son résultat ne prouve rien.' };
-    return { ...result, status: code === 0 ? 'Passed' : 'Failed', error: code === 0 ? null : `Terminée avec le code ${code}.` };
+    if (problem === 'timeout') return { ...result, status: 'Timed Out', error: tr`Pas terminée après ${minutes} {0|minute|minutes}.` };
+    if (problem || !pid) return { ...result, status: 'Not Run', error: tr`La commande n’a pas démarré. ${redactLog(stderr).slice(0, 300)}`.trim() };
+    if (after.head !== r.commit_hash) return { ...result, status: 'Failed', error: tr('La commande a changé le commit de la copie : son résultat ne prouve rien.') };
+    return { ...result, status: code === 0 ? 'Passed' : 'Failed', error: code === 0 ? null : tr`Terminée avec le code ${code}.` };
   }
 
   private end(id: string, result: Result) {
@@ -276,7 +276,7 @@ export class Checks implements OnModuleDestroy {
     this.pages.changed();
   }
 
-  stop(taskId: string, reason = 'Arrêtée à ta demande.') {
+  stop(taskId: string, reason = tr('Arrêtée à ta demande.')) {
     const rows = this.db.sql.prepare('SELECT id, batch, status FROM check_runs WHERE task_id = ? AND ended_at IS NULL').all(taskId) as Row[];
     for (const r of rows) {
       const running = this.live.get(r.batch as string);

@@ -6,7 +6,7 @@ import { usePathname } from 'next/navigation';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { I18nProvider } from 'react-aria-components';
 import { applyThemeWithTransition, useThemeMode } from '@/components/application/theme/theme-toggle';
-import { locale } from '@atlas/shared';
+import { locale, tr } from '@atlas/shared';
 import { Button } from '@/components/base/buttons/button';
 import { Glide } from '@/components/atlas/glide';
 import { Logo } from '@/components/atlas/logo';
@@ -26,10 +26,10 @@ interface NavItem {
 
 /** What belongs to a project is in the project. The pages over all projects are reached from the settings. */
 const NAV: NavItem[] = [
-  { href: '/', label: 'Accueil', icon: RiHome5Line },
-  { href: '/projects', label: 'Projets', icon: RiFolder3Line },
-  { href: '/skills', label: 'Compétences', icon: RiPuzzle2Line },
-  { href: '/settings', label: 'Réglages', icon: RiSettings3Line, also: OVERVIEWS.map((o) => o.href) },
+  { href: '/', get label() { return tr('Accueil'); }, icon: RiHome5Line },
+  { href: '/projects', get label() { return tr('Projets'); }, icon: RiFolder3Line },
+  { href: '/skills', get label() { return tr('Compétences'); }, icon: RiPuzzle2Line },
+  { href: '/settings', get label() { return tr('Réglages'); }, icon: RiSettings3Line, also: OVERVIEWS.map((o) => o.href) },
 ];
 
 function ThemeButton() {
@@ -40,7 +40,7 @@ function ThemeButton() {
       size="small"
       iconOnly
       leadingIcon={dark ? RiSunLine : RiMoonLine}
-      aria-label={dark ? 'Passer au thème clair' : 'Passer au thème sombre'}
+      aria-label={dark ? tr('Passer au thème clair') : tr('Passer au thème sombre')}
       onClick={(e) => void applyThemeWithTransition(dark ? 'light' : 'dark', { element: e.currentTarget, duration: 400 })}
     />
   );
@@ -65,7 +65,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <I18nProvider locale={locale()}>
       <MotionConfig reducedMotion="user">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-background-primary-default focus:px-3 focus:py-2 focus:text-body-medium">
-        Aller au contenu
+        {tr('Aller au contenu')}
       </a>
       <div className="flex min-h-dvh flex-col lg:flex-row">
         <motion.aside layoutRoot layoutScroll className="flex flex-col border-separator-border max-lg:border-b lg:sticky lg:top-0 lg:h-dvh lg:w-60 lg:shrink-0 lg:overflow-y-auto lg:border-e">
@@ -82,14 +82,14 @@ export function Shell({ children }: { children: ReactNode }) {
                 size="small"
                 iconOnly
                 leadingIcon={open ? RiCloseLine : RiMenuLine}
-                aria-label={open ? 'Fermer le menu' : 'Ouvrir le menu'}
+                aria-label={open ? tr('Fermer le menu') : tr('Ouvrir le menu')}
                 aria-expanded={open}
                 aria-controls="main-nav"
                 onClick={() => setOpen(!open)}
               />
             </div>
           </div>
-          <nav id="main-nav" aria-label="Navigation principale" className={cx('flex flex-1 flex-col px-3 pb-4', !open && 'max-lg:hidden')}>
+          <nav id="main-nav" aria-label={tr('Navigation principale')} className={cx('flex flex-1 flex-col px-3 pb-4', !open && 'max-lg:hidden')}>
             <ul className="flex flex-col gap-0.5">
               {NAV.map(({ href, label, icon: Icon, also }) => {
                 const active = href === '/' ? pathname === '/' : under(href) || !!also?.some(under);
@@ -119,7 +119,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className={cx('mx-auto w-full', wide ? 'max-w-[110rem]' : 'max-w-5xl')}>{children}</div>
         </main>
       </div>
-      <Toaster closeLabel="Fermer la notification" position="top-end" />
+      <Toaster closeLabel={tr('Fermer la notification')} position="top-end" />
       </MotionConfig>
     </I18nProvider>
   );

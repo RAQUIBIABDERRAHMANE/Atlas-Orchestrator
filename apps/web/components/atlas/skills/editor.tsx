@@ -1,5 +1,5 @@
 'use client';
-import type { Skill, SkillDetail } from '@atlas/shared';
+import { type Skill, type SkillDetail, tr } from '@atlas/shared';
 import { useState } from 'react';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
 import { Content, Warnings } from '@/components/atlas/skills/content';
@@ -27,25 +27,25 @@ function Fields({ skill, onDone, onClose }: { skill?: SkillDetail; onDone: () =>
       className="flex min-h-0 flex-col gap-2"
       onSubmit={save.submit(async () => {
         await (skill ? api('PATCH', `/skills/${skill.id}`, { ...v, version: skill.version }) : api('POST', '/skills', v));
-        toast(skill ? 'Compétence enregistrée' : 'Compétence ajoutée', { status: 'success' });
+        toast(skill ? tr('Compétence enregistrée') : tr('Compétence ajoutée'), { status: 'success' });
         await onDone();
         onClose();
       })}
     >
       <ModalBody>
         <div className="flex flex-col gap-4 pb-2">
-          <Input label="Nom" isRequired validationBehavior="aria" maxLength={64} value={v.name} onChange={set('name')} {...save.field('name')} />
-          {area('description', 'Quand l’utiliser', 'L’agent lit cette phrase pour savoir si elle sert à sa tâche.', 2)}
-          {area('instructions', 'Instructions', 'La méthode à suivre, étape par étape.', 8)}
+          <Input label={tr('Nom')} isRequired validationBehavior="aria" maxLength={64} value={v.name} onChange={set('name')} {...save.field('name')} />
+          {area('description', tr('Quand l’utiliser'), tr('L’agent lit cette phrase pour savoir si elle sert à sa tâche.'), 2)}
+          {area('instructions', tr('Instructions'), tr('La méthode à suivre, étape par étape.'), 8)}
           <FormMessage>{save.message}</FormMessage>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={onClose}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          Enregistrer
+          {tr('Enregistrer')}
         </Button>
       </ModalFooter>
     </form>
@@ -54,7 +54,7 @@ function Fields({ skill, onDone, onClose }: { skill?: SkillDetail; onDone: () =>
 
 export const NewSkill = ({ onDone, onClose }: { onDone: () => unknown; onClose: () => void }) => (
   <Modal isOpen onOpenChange={(on) => !on && onClose()} isDismissable={false} size="lg">
-    <ModalHeader title="Écrire une compétence" closeLabel="Fermer" />
+    <ModalHeader title={tr('Écrire une compétence')} closeLabel={tr('Fermer')} />
     <Fields onDone={onDone} onClose={onClose} />
   </Modal>
 );
@@ -65,7 +65,7 @@ export function OpenSkill({ skill, onDone, onClose }: { skill: Skill; onDone: ()
   const own = skill.source === 'own';
   return (
     <Modal isOpen onOpenChange={(on) => !on && onClose()} isDismissable={!own} size="lg">
-      <ModalHeader title={skill.name} description={own ? undefined : skill.description} closeLabel="Fermer" />
+      <ModalHeader title={skill.name} description={own ? undefined : skill.description} closeLabel={tr('Fermer')} />
       {own && detail.data ? (
         <Fields skill={detail.data} onDone={onDone} onClose={onClose} />
       ) : (
@@ -76,7 +76,7 @@ export function OpenSkill({ skill, onDone, onClose }: { skill: Skill; onDone: ()
                 <>
                   {d.origin && (
                     <p className="break-all text-caption-1-regular text-text-secondary">
-                      Copiée depuis{' '}
+                      {tr('Copiée depuis')}{' '}
                       {d.source === 'github' ? (
                         <a className={TEXT_LINK} href={d.origin} target="_blank" rel="noreferrer">
                           {d.origin}

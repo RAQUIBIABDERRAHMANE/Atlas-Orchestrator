@@ -1,5 +1,5 @@
 'use client';
-import { locale, t, type Usage, type UsageTotal, type UsageWho } from '@atlas/shared';
+import { locale, tr, type Usage, type UsageTotal, type UsageWho } from '@atlas/shared';
 import Link from 'next/link';
 import type { ReactNode } from 'react';
 import { Loaded, Panel, TEXT_LINK } from '@/components/atlas/ui';
@@ -8,9 +8,9 @@ import { formatDay } from '@/lib/labels';
 import { useLive } from '@/lib/live';
 
 const WHO: Record<UsageWho, () => string> = {
-  claude: () => t('Claude Code, sur les tâches'),
-  codex: () => t('Codex, sur les tâches'),
-  atlas: () => t('Claude Code, pour le chat, les documents et les plans'),
+  claude: () => tr('Claude Code, sur les tâches'),
+  codex: () => tr('Codex, sur les tâches'),
+  atlas: () => tr('Claude Code, pour le chat, les documents et les plans'),
 };
 const full = (n: number) => n.toLocaleString(locale());
 const short = (n: number) => n.toLocaleString(locale(), { notation: 'compact', maximumFractionDigits: 1 });
@@ -40,9 +40,9 @@ function Table({ title, first, lines }: { title: string; first: string; lines: (
           <thead className="sticky top-0 z-1 bg-background-primary-default text-text-secondary">
             <tr className="[&>th]:py-1.5 [&>th]:font-normal">
               <th scope="col" className="text-start">{first}</th>
-              <th scope="col" className="ps-4 text-end">{t('Lus')}</th>
-              <th scope="col" className="ps-4 text-end">{t('Écrits')}</th>
-              <th scope="col" className="ps-4 text-end">{t('Sessions')}</th>
+              <th scope="col" className="ps-4 text-end">{tr('Lus')}</th>
+              <th scope="col" className="ps-4 text-end">{tr('Écrits')}</th>
+              <th scope="col" className="ps-4 text-end">{tr('Sessions')}</th>
             </tr>
           </thead>
           <tbody>
@@ -56,8 +56,8 @@ function Table({ title, first, lines }: { title: string; first: string; lines: (
                     </span>
                   )}
                 </th>
-                <td className="ps-4 text-end" title={full(l.input)}>{known(l) ? short(l.input) : t('inconnu')}</td>
-                <td className="ps-4 text-end" title={full(l.output)}>{known(l) ? short(l.output) : t('inconnu')}</td>
+                <td className="ps-4 text-end" title={full(l.input)}>{known(l) ? short(l.input) : tr('inconnu')}</td>
+                <td className="ps-4 text-end" title={full(l.output)}>{known(l) ? short(l.output) : tr('inconnu')}</td>
                 <td className="ps-4 text-end">{full(l.sessions)}</td>
               </tr>
             ))}
@@ -73,32 +73,32 @@ export function UsagePanel({ projectId, query, className }: { projectId?: string
   const usage = useApi<Usage>(`/usage?${query}`);
   useLive(usage.reload);
   return (
-    <Panel title={t('Consommation des agents')} className={className}>
+    <Panel title={tr('Consommation des agents')} className={className}>
       <Loaded {...usage}>
         {({ total, projects, agents, days }) =>
           total.sessions === 0 ? (
-            <p className="text-body-regular text-text-secondary">{t('Aucun agent n’a travaillé pendant cette période.')}</p>
+            <p className="text-body-regular text-text-secondary">{tr('Aucun agent n’a travaillé pendant cette période.')}</p>
           ) : (
             <>
               <dl className="mb-4 flex flex-wrap gap-x-10 gap-y-4">
-                <Figure label={t('Jetons lus')} value={total.input} detail={total.cached > 0 ? t`dont ${short(total.cached)} relus depuis le cache` : undefined} />
-                <Figure label={t('Jetons écrits')} value={total.output} />
-                <Figure label={t('Sessions')} value={total.sessions} />
+                <Figure label={tr('Jetons lus')} value={total.input} detail={total.cached > 0 ? tr`dont ${short(total.cached)} relus depuis le cache` : undefined} />
+                <Figure label={tr('Jetons écrits')} value={total.output} />
+                <Figure label={tr('Sessions')} value={total.sessions} />
               </dl>
               <p className="mb-5 max-w-3xl text-body-2-regular text-text-secondary">
-                {t('Un jeton est un petit morceau de texte, à peu près trois quarts d’un mot. Ce sont les chiffres que les agents déclarent à la fin de chaque session. Ce qui vient du cache compte beaucoup moins dans ton abonnement.')}
-                {total.unknown > 0 && ` ${t`${total.unknown} {0|session n’a|sessions n’ont} rien déclaré : {0|elle a|elles ont} été {0|arrêtée|arrêtées} avant la fin, ou {0|date|datent} d’avant ce compte.`}`}
+                {tr('Un jeton est un petit morceau de texte, à peu près trois quarts d’un mot. Ce sont les chiffres que les agents déclarent à la fin de chaque session. Ce qui vient du cache compte beaucoup moins dans ton abonnement.')}
+                {total.unknown > 0 && ` ${tr`${total.unknown} {0|session n’a|sessions n’ont} rien déclaré : {0|elle a|elles ont} été {0|arrêtée|arrêtées} avant la fin, ou {0|date|datent} d’avant ce compte.`}`}
               </p>
               <div className="grid items-start gap-6 lg:grid-cols-2">
                 {!projectId && (
                   <Table
-                    title={t('Par projet')}
-                    first={t('Projet')}
-                    lines={projects.map((p) => ({ ...p, label: <><Link href={`/projects/${p.id}/metrics`} className={TEXT_LINK}>{p.name}</Link>{p.archived && <span className="text-text-secondary"> · {t('archivé')}</span>}</> }))}
+                    title={tr('Par projet')}
+                    first={tr('Projet')}
+                    lines={projects.map((p) => ({ ...p, label: <><Link href={`/projects/${p.id}/metrics`} className={TEXT_LINK}>{p.name}</Link>{p.archived && <span className="text-text-secondary"> · {tr('archivé')}</span>}</> }))}
                   />
                 )}
-                <Table title={t('Par agent')} first={t('Agent')} lines={agents.map((a) => ({ ...a, label: WHO[a.id]() }))} />
-                <Table title={t('Par jour')} first={t('Jour')} lines={days.map((d) => ({ ...d, label: formatDay(d.id) }))} />
+                <Table title={tr('Par agent')} first={tr('Agent')} lines={agents.map((a) => ({ ...a, label: WHO[a.id]() }))} />
+                <Table title={tr('Par jour')} first={tr('Jour')} lines={days.map((d) => ({ ...d, label: formatDay(d.id) }))} />
               </div>
             </>
           )

@@ -1,5 +1,5 @@
 'use client';
-import { AGENTS, isDefinitionOpen, type Plan, PRIORITIES, RISKS, SIZES, type Task } from '@atlas/shared';
+import { AGENTS, isDefinitionOpen, type Plan, PRIORITIES, RISKS, SIZES, type Task, tr } from '@atlas/shared';
 import { useState } from 'react';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
 import { Button } from '@/components/base/buttons/button';
@@ -17,7 +17,7 @@ const NONE = 'none';
 function Choice({ label, value, options, onChange, isDisabled }: { label: string; value: string | null; options: [string, string][]; onChange: (v: string | null) => void; isDisabled?: boolean }) {
   return (
     <Select label={label} isDisabled={isDisabled} selectedKey={value ?? NONE} onSelectionChange={(k) => onChange(k === NONE ? null : String(k))}>
-      {[[NONE, 'Non précisé'] as [string, string], ...options].map(([id, text]) => (
+      {[[NONE, tr('Non précisé')] as [string, string], ...options].map(([id, text]) => (
         <SelectItem key={id} id={id}>
           {text}
         </SelectItem>
@@ -59,39 +59,39 @@ function Form({ projectId, plan, task, epicId, close, onSaved }: { projectId: st
         const body = { ...rest, labels: parseList(labels), acceptanceCriteria: criteria.split('\n').map((c) => c.trim()).filter(Boolean) };
         const saved = task ? await api<Task>('PATCH', `/tasks/${task.id}`, { version: task.version, ...body }) : await api<Task>('POST', `/projects/${projectId}/tasks`, body);
         close();
-        toast(task?.approvedAt && !saved.approvedAt ? 'Tâche modifiée : approuve-la de nouveau' : 'Tâche enregistrée', { status: 'success' });
+        toast(task?.approvedAt && !saved.approvedAt ? tr('Tâche modifiée : approuve-la de nouveau') : tr('Tâche enregistrée'), { status: 'success' });
         await onSaved();
       })}
     >
       <ModalHeader
-        title={task ? `Modifier T-${task.number}` : 'Nouvelle tâche'}
-        closeLabel="Fermer"
-        description={locked ? 'La tâche a commencé : son contenu approuvé ne change plus. Le reste peut changer.' : task?.approvedAt ? 'Changer le titre, la description, les critères, l’attribution ou les dépendances demandera une nouvelle approbation.' : undefined}
+        title={task ? tr`Modifier T-${task.number}` : tr('Nouvelle tâche')}
+        closeLabel={tr('Fermer')}
+        description={locked ? tr('La tâche a commencé : son contenu approuvé ne change plus. Le reste peut changer.') : task?.approvedAt ? tr('Changer le titre, la description, les critères, l’attribution ou les dépendances demandera une nouvelle approbation.') : undefined}
       />
       <ModalBody>
         <div className="flex flex-col gap-4">
-          <Input label="Titre" isRequired validationBehavior="aria" maxLength={200} isDisabled={locked} value={v.title} onChange={set('title')} {...save.field('title')} />
-          <Textarea label="Description" rows={5} isDisabled={locked} value={v.description} onChange={set('description')} isInvalid={!!save.fields.description} hint={save.fields.description} />
-          <Textarea label="Critères d’acceptation" rows={4} isDisabled={locked} value={v.criteria} onChange={set('criteria')} isInvalid={!!save.fields.acceptanceCriteria} hint={save.fields.acceptanceCriteria ?? 'Un critère par ligne. Il en faut au moins un pour approuver la tâche.'} />
+          <Input label={tr('Titre')} isRequired validationBehavior="aria" maxLength={200} isDisabled={locked} value={v.title} onChange={set('title')} {...save.field('title')} />
+          <Textarea label={tr('Description')} rows={5} isDisabled={locked} value={v.description} onChange={set('description')} isInvalid={!!save.fields.description} hint={save.fields.description} />
+          <Textarea label={tr('Critères d’acceptation')} rows={4} isDisabled={locked} value={v.criteria} onChange={set('criteria')} isInvalid={!!save.fields.acceptanceCriteria} hint={save.fields.acceptanceCriteria ?? tr('Un critère par ligne. Il en faut au moins un pour approuver la tâche.')} />
           <div className="grid gap-4 sm:grid-cols-2">
-            <Select label="Priorité" selectedKey={v.priority} onSelectionChange={set('priority')}>
+            <Select label={tr('Priorité')} selectedKey={v.priority} onSelectionChange={set('priority')}>
               {PRIORITIES.map((p) => (
                 <SelectItem key={p} id={p}>
                   {PRIORITY[p]}
                 </SelectItem>
               ))}
             </Select>
-            <Choice label="Confiée à" isDisabled={locked} value={v.agent} options={pairs(AGENTS, AGENT)} onChange={set('agent')} />
-            <Choice label="Épic" value={v.epicId} options={plan.epics.map((e) => [e.id, e.title])} onChange={set('epicId')} />
-            <Choice label="Jalon" value={v.milestoneId} options={plan.milestones.map((m) => [m.id, m.title])} onChange={set('milestoneId')} />
-            <Choice label="Taille" value={v.size} options={pairs(SIZES, SIZE)} onChange={set('size')} />
-            <Choice label="Risque" value={v.risk} options={pairs(RISKS, RISK)} onChange={set('risk')} />
+            <Choice label={tr('Confiée à')} isDisabled={locked} value={v.agent} options={pairs(AGENTS, AGENT)} onChange={set('agent')} />
+            <Choice label={tr('Épic')} value={v.epicId} options={plan.epics.map((e) => [e.id, e.title])} onChange={set('epicId')} />
+            <Choice label={tr('Jalon')} value={v.milestoneId} options={plan.milestones.map((m) => [m.id, m.title])} onChange={set('milestoneId')} />
+            <Choice label={tr('Taille')} value={v.size} options={pairs(SIZES, SIZE)} onChange={set('size')} />
+            <Choice label={tr('Risque')} value={v.risk} options={pairs(RISKS, RISK)} onChange={set('risk')} />
           </div>
-          <Input label="Étiquettes" hint="Séparées par des virgules." value={v.labels} onChange={set('labels')} {...save.field('labels')} />
+          <Input label={tr('Étiquettes')} hint={tr('Séparées par des virgules.')} value={v.labels} onChange={set('labels')} {...save.field('labels')} />
           {others.length > 0 && (
             <fieldset disabled={locked} className="flex flex-col gap-2">
-              <legend className="mb-2 text-body-medium text-text-primary">Commence après</legend>
-              {others.length > 8 && <Input aria-label="Filtrer les tâches" placeholder="Filtrer" size="small" value={filter} onChange={setFilter} />}
+              <legend className="mb-2 text-body-medium text-text-primary">{tr('Commence après')}</legend>
+              {others.length > 8 && <Input aria-label={tr('Filtrer les tâches')} placeholder={tr('Filtrer')} size="small" value={filter} onChange={setFilter} />}
               <div className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-xl border border-border-button-default p-3">
                 {shown.map((t) => (
                   <Checkbox key={t.id} isDisabled={locked} isSelected={v.dependsOn.includes(t.id)} onChange={(on) => set('dependsOn')(on ? [...v.dependsOn, t.id] : v.dependsOn.filter((d) => d !== t.id))}>
@@ -107,10 +107,10 @@ function Form({ projectId, plan, task, epicId, close, onSaved }: { projectId: st
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          Enregistrer
+          {tr('Enregistrer')}
         </Button>
       </ModalFooter>
     </form>

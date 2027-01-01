@@ -1,5 +1,5 @@
 'use client';
-import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type Language, LANGUAGE_NAMES, LANGUAGES, type SettingsDocument, t } from '@atlas/shared';
+import { type AgentInfo, ASSISTANT_EFFORTS, CLAUDE_MODELS, isRunner, type Language, LANGUAGE_NAMES, LANGUAGES, type SettingsDocument, tr } from '@atlas/shared';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Backups } from '@/components/atlas/backups';
@@ -39,14 +39,14 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
         const saved = await api<SettingsDocument>('PATCH', '/settings', { version: settings.version, ...mine });
         setLoaded(saved.values);
         onSaved(saved);
-        toast('Réglages enregistrés', { status: 'success' });
+        toast(tr('Réglages enregistrés'), { status: 'success' });
       })}
     >
-      <Panel title="Réponses et documents d’Atlas">
-        <p className="mb-4 text-body-regular text-text-secondary">Atlas passe par Claude Code, avec ton abonnement. Il ne lui donne ici aucun outil : ni fichiers, ni commandes, ni Internet.</p>
+      <Panel title={tr('Réponses et documents d’Atlas')}>
+        <p className="mb-4 text-body-regular text-text-secondary">{tr('Atlas passe par Claude Code, avec ton abonnement. Il ne lui donne ici aucun outil : ni fichiers, ni commandes, ni Internet.')}</p>
         <div className="flex max-w-xl flex-col gap-4">
           <ModelField agent={{ models: CLAUDE_MODELS }} required value={values.assistantModel} onChange={(m) => m && set({ assistantModel: m })} error={save.fields.assistantModel} />
-          <Select label="Effort demandé" selectedKey={values.assistantEffort} onSelectionChange={(k) => set({ assistantEffort: k as typeof values.assistantEffort })}>
+          <Select label={tr('Effort demandé')} selectedKey={values.assistantEffort} onSelectionChange={(k) => set({ assistantEffort: k as typeof values.assistantEffort })}>
             {ASSISTANT_EFFORTS.map((e) => (
               <SelectItem key={e} id={e}>
                 {EFFORT[e]}
@@ -55,61 +55,61 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
           </Select>
         </div>
       </Panel>
-      <Panel title="Exécution">
-        <p className="mb-4 text-body-regular text-text-secondary">Les réponses et les rédactions d’Atlas comptent aussi dans la limite de sessions.</p>
+      <Panel title={tr('Exécution')}>
+        <p className="mb-4 text-body-regular text-text-secondary">{tr('Les réponses et les rédactions d’Atlas comptent aussi dans la limite de sessions.')}</p>
         <div className="flex max-w-xl flex-col gap-4">
           <NumberField
-            label="Sessions simultanées au maximum"
+            label={tr('Sessions simultanées au maximum')}
             minValue={1}
             maxValue={8}
-            hint={save.fields.maxConcurrentSessions ?? 'Au-delà de 2, ce PC a montré des lenteurs pendant les tests.'}
+            hint={save.fields.maxConcurrentSessions ?? tr('Au-delà de 2, ce PC a montré des lenteurs pendant les tests.')}
             isInvalid={!!save.fields.maxConcurrentSessions}
             value={values.maxConcurrentSessions}
             onChange={(n) => set({ maxConcurrentSessions: Number.isNaN(n) ? settings.values.maxConcurrentSessions : n })}
           />
           <NumberField
-            label="Durée maximale d’une tentative (minutes)"
+            label={tr('Durée maximale d’une tentative (minutes)')}
             minValue={1}
             maxValue={480}
-            hint={save.fields.executionTimeoutMinutes ?? 'Au-delà, Atlas arrête l’agent et garde ce qu’il a écrit.'}
+            hint={save.fields.executionTimeoutMinutes ?? tr('Au-delà, Atlas arrête l’agent et garde ce qu’il a écrit.')}
             isInvalid={!!save.fields.executionTimeoutMinutes}
             value={values.executionTimeoutMinutes}
             onChange={(n) => set({ executionTimeoutMinutes: Number.isNaN(n) ? settings.values.executionTimeoutMinutes : n })}
           />
           <NumberField
-            label="Relances automatiques après un échec technique"
+            label={tr('Relances automatiques après un échec technique')}
             minValue={0}
             maxValue={3}
-            hint={save.fields.automaticRetries ?? 'Zéro : c’est toi qui relances. Chaque relance consomme ton abonnement.'}
+            hint={save.fields.automaticRetries ?? tr('Zéro : c’est toi qui relances. Chaque relance consomme ton abonnement.')}
             isInvalid={!!save.fields.automaticRetries}
             value={values.automaticRetries}
             onChange={(n) => set({ automaticRetries: Number.isNaN(n) ? settings.values.automaticRetries : n })}
           />
           <NumberField
-            label="Signaler un agent silencieux après (minutes)"
+            label={tr('Signaler un agent silencieux après (minutes)')}
             minValue={1}
             maxValue={240}
-            hint={save.fields.stallMinutes ?? 'Atlas te prévient, sans arrêter l’agent.'}
+            hint={save.fields.stallMinutes ?? tr('Atlas te prévient, sans arrêter l’agent.')}
             isInvalid={!!save.fields.stallMinutes}
             value={values.stallMinutes}
             onChange={(n) => set({ stallMinutes: Number.isNaN(n) ? settings.values.stallMinutes : n })}
           />
           <NumberField
-            label="Durée maximale d’une vérification (minutes)"
+            label={tr('Durée maximale d’une vérification (minutes)')}
             minValue={1}
             maxValue={120}
-            hint={save.fields.checkTimeoutMinutes ?? 'Les commandes de vérification se règlent dans chaque projet.'}
+            hint={save.fields.checkTimeoutMinutes ?? tr('Les commandes de vérification se règlent dans chaque projet.')}
             isInvalid={!!save.fields.checkTimeoutMinutes}
             value={values.checkTimeoutMinutes}
             onChange={(n) => set({ checkTimeoutMinutes: Number.isNaN(n) ? settings.values.checkTimeoutMinutes : n })}
           />
           <Switch isSelected={values.continueSessionsWhenUiCloses} onChange={(v) => set({ continueSessionsWhenUiCloses: v })}>
-            Continuer les sessions quand l’interface se ferme
+            {tr('Continuer les sessions quand l’interface se ferme')}
           </Switch>
           <Input
-            label="Dossier des copies de travail"
+            label={tr('Dossier des copies de travail')}
             placeholder="D:\atlas-worktrees"
-            hint="Chaque tâche y a sa propre copie. Vide : un dossier d’Atlas dans ton profil Windows."
+            hint={tr('Chaque tâche y a sa propre copie. Vide : un dossier d’Atlas dans ton profil Windows.')}
             inputDir="ltr"
             value={values.worktreesPath ?? ''}
             onChange={(v) => set({ worktreesPath: v })}
@@ -117,25 +117,25 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
           />
         </div>
       </Panel>
-      <Panel title="Choix par défaut des agents">
-        <p className="mb-4 text-body-regular text-text-secondary">Tu peux les changer à chaque lancement.</p>
+      <Panel title={tr('Choix par défaut des agents')}>
+        <p className="mb-4 text-body-regular text-text-secondary">{tr('Tu peux les changer à chaque lancement.')}</p>
         <div className="grid max-w-xl gap-4 sm:grid-cols-2">
           {agents.data?.filter((a) => isRunner(a.id)).map((a) => {
             const [m, e] = a.id === 'claude' ? (['claudeModel', 'claudeEffort'] as const) : (['codexModel', 'codexEffort'] as const);
             return (
               <Fragment key={a.id}>
-                <ModelField agent={a} label={`Modèle de ${a.name}`} value={values[m]} onChange={(v) => set({ [m]: v, [e]: keepEffort(a, v, values[e]) })} error={save.fields[m]} />
-                <EffortField agent={a} model={values[m]} label={`Effort de ${a.name}`} value={values[e]} onChange={(v) => set({ [e]: v })} />
+                <ModelField agent={a} label={tr`Modèle de ${a.name}`} value={values[m]} onChange={(v) => set({ [m]: v, [e]: keepEffort(a, v, values[e]) })} error={save.fields[m]} />
+                <EffortField agent={a} model={values[m]} label={tr`Effort de ${a.name}`} value={values[e]} onChange={(v) => set({ [e]: v })} />
               </Fragment>
             );
           })}
         </div>
       </Panel>
-      <Panel title="Projets">
+      <Panel title={tr('Projets')}>
         <div className="flex max-w-xl flex-col gap-4">
           <Input
-            label="Branches protégées"
-            hint="Toute fusion vers ces branches demandera ton accord. Sépare les noms par des virgules."
+            label={tr('Branches protégées')}
+            hint={tr('Toute fusion vers ces branches demandera ton accord. Sépare les noms par des virgules.')}
             inputDir="ltr"
             value={branches}
             onChange={(v) => {
@@ -148,7 +148,7 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
       </Panel>
       <FormMessage>{save.message}</FormMessage>
       <Button type="submit" className="self-start" disabled={save.saving}>
-        {save.saving ? 'Enregistrement…' : 'Enregistrer'}
+        {save.saving ? tr('Enregistrement…') : tr('Enregistrer')}
       </Button>
     </form>
   );
@@ -172,7 +172,7 @@ function LanguagePanel({ settings }: { settings: SettingsDocument }) {
     <Panel title={settings.values.language === 'fr' ? 'Langue · Language' : 'Language · Langue'}>
       <div className="max-w-xl">
         <Select
-          label={t('Langue d’Atlas')}
+          label={tr('Langue d’Atlas')}
           isDisabled={saving}
           selectedKey={settings.values.language}
           onSelectionChange={(k) => void choose(k as Language)}
@@ -183,7 +183,7 @@ function LanguagePanel({ settings }: { settings: SettingsDocument }) {
             </SelectItem>
           ))}
         </Select>
-        <p className="mt-2 text-body-2-regular text-text-secondary">{t('Ce qui est déjà écrit dans l’historique reste dans sa langue. Dans le chat, Atlas répond dans la langue de ton message.')}</p>
+        <p className="mt-2 text-body-2-regular text-text-secondary">{tr('Ce qui est déjà écrit dans l’historique reste dans sa langue. Dans le chat, Atlas répond dans la langue de ton message.')}</p>
       </div>
     </Panel>
   );
@@ -193,14 +193,14 @@ export default function SettingsPage() {
   const settings = useApi<SettingsDocument>('/settings');
   return (
     <>
-      <PageHeader title="Réglages" />
+      <PageHeader title={tr('Réglages')} />
       <Loaded {...settings}>{(data) => <div className="mb-6"><LanguagePanel settings={data} /></div>}</Loaded>
       <Loaded {...settings} error={undefined}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
       <div className="mt-6 flex flex-col gap-6">
         <DesktopPanel />
         <ReleasePanel onChange={settings.reload} />
         <Backups />
-        <Panel title="Tous les projets à la fois">
+        <Panel title={tr('Tous les projets à la fois')}>
           <ul className="grid gap-x-6 sm:grid-cols-2">
             {OVERVIEWS.map((o) => (
               <li key={o.href}>

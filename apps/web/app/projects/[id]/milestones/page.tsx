@@ -1,5 +1,5 @@
 'use client';
-import { type Plan, progressOf } from '@atlas/shared';
+import { type Plan, progressOf, tr } from '@atlas/shared';
 import { RiAddLine, RiDeleteBinLine, RiEditLine } from '@remixicon/react';
 import { useState } from 'react';
 import { type Editing, GroupDialogs } from '@/components/atlas/plan/group-form';
@@ -24,16 +24,16 @@ export default function Milestones() {
       {({ milestones, tasks }) => (
         <>
           <div className="mb-4 flex flex-wrap items-center gap-3">
-            <p className="min-w-0 flex-1 basis-60 text-body-regular text-text-secondary">Une étape du projet, avec sa date cible et l’avancement de ses tâches.</p>
+            <p className="min-w-0 flex-1 basis-60 text-body-regular text-text-secondary">{tr('Une étape du projet, avec sa date cible et l’avancement de ses tâches.')}</p>
             {!readOnly && (
               <Button variant="secondary" leadingIcon={RiAddLine} onClick={() => setEditing({})}>
-                Jalon
+                {tr('Jalon')}
               </Button>
             )}
           </div>
           {!milestones.length && (
             <Panel>
-              <p className="text-body-regular text-text-secondary">Aucun jalon. Atlas en propose avec le plan, ou tu peux en ajouter.</p>
+              <p className="text-body-regular text-text-secondary">{tr('Aucun jalon. Atlas en propose avec le plan, ou tu peux en ajouter.')}</p>
             </Panel>
           )}
           <ul className="flex flex-col gap-4">
@@ -48,8 +48,8 @@ export default function Milestones() {
                     action={
                       readOnly ? undefined : (
                         <span className="flex shrink-0 items-center">
-                          <IconButton label={`Modifier ${m.title}`} icon={RiEditLine} onClick={() => setEditing({ item: m })} />
-                          <IconButton label={`Supprimer ${m.title}`} icon={RiDeleteBinLine} onClick={() => setEditing({ item: m, deleting: true })} />
+                          <IconButton label={tr`Modifier ${m.title}`} icon={RiEditLine} onClick={() => setEditing({ item: m })} />
+                          <IconButton label={tr`Supprimer ${m.title}`} icon={RiDeleteBinLine} onClick={() => setEditing({ item: m, deleting: true })} />
                           <ShiftButtons path={`/milestones/${m.id}`} name={m.title} first={i === 0} last={i === milestones.length - 1} onMoved={plan.reload} />
                         </span>
                       )
@@ -57,19 +57,19 @@ export default function Milestones() {
                   >
                     {m.description && <p className="mb-3 whitespace-pre-wrap break-words text-body-regular text-text-secondary">{m.description}</p>}
                     <div className="mb-3 flex flex-wrap items-center gap-2 text-body-regular">
-                      {m.targetDate ? <span>Date cible : {formatDay(m.targetDate)}</span> : <span className="text-text-secondary">Pas de date cible</span>}
+                      {m.targetDate ? <span>{tr`Date cible : ${formatDay(m.targetDate)}`}</span> : <span className="text-text-secondary">{tr('Pas de date cible')}</span>}
                       {complete && (
                         <Chip variant="caption" color="lime">
-                          Atteint
+                          {tr('Atteint')}
                         </Chip>
                       )}
                       {!complete && m.targetDate && m.targetDate < today() && (
                         <Chip variant="caption" color="rose">
-                          Date dépassée
+                          {tr('Date dépassée')}
                         </Chip>
                       )}
                     </div>
-                    <Progress tasks={own} label={`Avancement de ${m.title}`} />
+                    <Progress tasks={own} label={tr`Avancement de ${m.title}`} />
                   </Panel>
                 </li>
               );

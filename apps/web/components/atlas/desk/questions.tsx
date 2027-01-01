@@ -1,5 +1,5 @@
 'use client';
-import type { DiscoveryItem, Recap } from '@atlas/shared';
+import { type DiscoveryItem, plural, type Recap, tr } from '@atlas/shared';
 import { useState } from 'react';
 import { ItemList } from '@/components/atlas/items-panel';
 import { Markdown } from '@/components/atlas/markdown';
@@ -7,7 +7,7 @@ import { Button } from '@/components/base/buttons/button';
 import { Textarea } from '@/components/base/textarea/textarea';
 import { api } from '@/lib/api';
 import { cx } from '@/utils/cx';
-import { DeskCard, plural, useAct } from './parts';
+import { DeskCard, useAct } from './parts';
 
 /** Sends something to Atlas in the open conversation, or in a new one. */
 export type Talk = (path: 'messages' | 'answers', body: object) => Promise<void>;
@@ -45,7 +45,7 @@ export function QuestionsCard({ items, talk, waiting, refresh }: { items: Discov
       setAnswers((a) => Object.fromEntries(Object.entries(a).filter(([id]) => !given.some((i) => i.id === Number(id)))));
     });
   return (
-    <DeskCard title={items.length > 1 ? 'Atlas a des questions' : 'Atlas a une question'} detail={plural(items.length, 'réponse attendue', 'réponses attendues')}>
+    <DeskCard title={items.length > 1 ? tr('Atlas a des questions') : tr('Atlas a une question')} detail={plural(items.length, tr('réponse attendue'), tr('réponses attendues'))}>
       <form
         noValidate
         onSubmit={(e) => {
@@ -58,18 +58,18 @@ export function QuestionsCard({ items, talk, waiting, refresh }: { items: Discov
             <li key={i.id}>
               <p className="mb-2 break-words text-body-medium">{i.text}</p>
               <Choices options={i.options} value={answers[i.id] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [i.id]: v }))} />
-              <Textarea aria-label={`Ta réponse : ${i.text}`} placeholder={i.options.length ? 'Choisis ci-dessus ou écris ta réponse' : 'Ta réponse'} rows={2} maxLength={2000} value={answers[i.id] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [i.id]: v }))} />
+              <Textarea aria-label={tr`Ta réponse : ${i.text}`} placeholder={i.options.length ? tr('Choisis ci-dessus ou écris ta réponse') : tr('Ta réponse')} rows={2} maxLength={2000} value={answers[i.id] ?? ''} onChange={(v) => setAnswers((a) => ({ ...a, [i.id]: v }))} />
               <Button type="button" className="mt-2" variant="secondary" size="xs" disabled={busy} onClick={() => void act(() => api('PATCH', `/items/${i.id}`, { status: 'dismissed' }))}>
-                Écarter cette question
+                {tr('Écarter cette question')}
               </Button>
             </li>
           ))}
         </ul>
         <div className="mt-5 flex flex-wrap items-center gap-3">
           <Button type="submit" disabled={busy || waiting || !given.length}>
-            {given.length > 1 ? `Envoyer mes ${given.length} réponses` : 'Envoyer ma réponse'}
+            {given.length > 1 ? tr`Envoyer mes ${given.length} réponses` : tr('Envoyer ma réponse')}
           </Button>
-          <p className="min-w-0 flex-1 basis-52 text-caption-1-regular text-text-secondary">{waiting ? 'Atlas répond. Tu pourras envoyer juste après.' : 'Tes réponses deviennent des décisions confirmées. Celles que tu laisses vides restent ici.'}</p>
+          <p className="min-w-0 flex-1 basis-52 text-caption-1-regular text-text-secondary">{waiting ? tr('Atlas répond. Tu pourras envoyer juste après.') : tr('Tes réponses deviennent des décisions confirmées. Celles que tu laisses vides restent ici.')}</p>
         </div>
       </form>
     </DeskCard>
@@ -79,11 +79,11 @@ export function QuestionsCard({ items, talk, waiting, refresh }: { items: Discov
 export function ItemsCard({ items, projectId, refresh }: { items: DiscoveryItem[]; projectId: string; refresh: () => unknown }) {
   const { busy, act } = useAct(refresh);
   return (
-    <DeskCard title="À confirmer" detail={plural(items.length, 'décision ou hypothèse', 'décisions ou hypothèses')}>
+    <DeskCard title={tr('À confirmer')} detail={plural(items.length, tr('décision ou hypothèse'), tr('décisions ou hypothèses'))}>
       <ItemList items={items} readOnly={false} onChange={refresh} />
       {items.length > 1 && (
-        <Button className="mt-3" disabled={busy} onClick={() => void act(() => api('POST', `/projects/${projectId}/items/confirm`, { items: items.map(({ id, text }) => ({ id, text })) }), 'Tout est confirmé')}>
-          {`Tout confirmer (${items.length})`}
+        <Button className="mt-3" disabled={busy} onClick={() => void act(() => api('POST', `/projects/${projectId}/items/confirm`, { items: items.map(({ id, text }) => ({ id, text })) }), tr('Tout est confirmé'))}>
+          {tr`Tout confirmer (${items.length})`}
         </Button>
       )}
     </DeskCard>
@@ -96,15 +96,15 @@ export function RecapCard({ recap, items, talk, waiting, refresh }: { recap: Rec
   const [text, setText] = useState('');
   const { busy, act } = useAct(refresh);
   return (
-    <DeskCard title="Voici ce que j’ai compris">
+    <DeskCard title={tr('Voici ce que j’ai compris')}>
       <Markdown>{recap.content}</Markdown>
       {items.length > 0 && (
         <div className="mt-4 border-t border-separator-border pt-4">
-          <p className="mb-2 text-body-medium">Tu confirmes aussi :</p>
+          <p className="mb-2 text-body-medium">{tr('Tu confirmes aussi :')}</p>
           <ul className="list-disc ps-5 text-body-regular">
             {items.map((i) => (
               <li key={i.id} className="break-words">
-                {i.text} {i.kind === 'assumption' && <span className="text-text-secondary">(hypothèse)</span>}
+                {i.text} {i.kind === 'assumption' && <span className="text-text-secondary">{tr('(hypothèse)')}</span>}
               </li>
             ))}
           </ul>
@@ -116,26 +116,26 @@ export function RecapCard({ recap, items, talk, waiting, refresh }: { recap: Rec
           className="mt-4 border-t border-separator-border pt-4"
           onSubmit={(e) => {
             e.preventDefault();
-            if (text.trim()) void act(() => talk('messages', { content: `Corrige le récapitulatif : ${text.trim()}` }));
+            if (text.trim()) void act(() => talk('messages', { content: tr`Corrige le récapitulatif : ${text.trim()}` }));
           }}
         >
-          <Textarea label="Ce qui n’est pas juste" rows={3} maxLength={5000} value={text} onChange={setText} hint="Atlas réécrit le récapitulatif en entier." />
+          <Textarea label={tr('Ce qui n’est pas juste')} rows={3} maxLength={5000} value={text} onChange={setText} hint={tr('Atlas réécrit le récapitulatif en entier.')} />
           <div className="mt-3 flex flex-wrap gap-2">
             <Button type="submit" size="small" disabled={busy || waiting || !text.trim()}>
-              Envoyer la correction
+              {tr('Envoyer la correction')}
             </Button>
             <Button type="button" variant="secondary" size="small" onClick={() => setCorrecting(false)}>
-              Annuler
+              {tr('Annuler')}
             </Button>
           </div>
         </form>
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button disabled={busy || waiting} onClick={() => void act(() => api('POST', `/recaps/${recap.id}/confirm`, { items: items.map(({ id, text: t }) => ({ id, text: t })) }), 'Récapitulatif confirmé')}>
-            C’est bien ça
+          <Button disabled={busy || waiting} onClick={() => void act(() => api('POST', `/recaps/${recap.id}/confirm`, { items: items.map(({ id, text: t }) => ({ id, text: t })) }), tr('Récapitulatif confirmé'))}>
+            {tr('C’est bien ça')}
           </Button>
           <Button variant="secondary" disabled={busy} onClick={() => setCorrecting(true)}>
-            Corriger
+            {tr('Corriger')}
           </Button>
         </div>
       )}

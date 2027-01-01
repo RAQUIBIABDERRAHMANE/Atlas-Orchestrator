@@ -1,5 +1,5 @@
 'use client';
-import type { DiscoveryItem, ItemKind } from '@atlas/shared';
+import { type DiscoveryItem, type ItemKind, tr } from '@atlas/shared';
 import { useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
 import { Textarea } from '@/components/base/textarea/textarea';
@@ -18,7 +18,7 @@ function Item({ item, readOnly, onChange }: { item: DiscoveryItem; readOnly: boo
       setText(null);
       await onChange();
     } catch (e) {
-      toast('Enregistrement impossible', { status: 'error', description: messageOf(e) });
+      toast(tr('Enregistrement impossible'), { status: 'error', description: messageOf(e) });
     } finally {
       setSaving(false);
     }
@@ -27,39 +27,39 @@ function Item({ item, readOnly, onChange }: { item: DiscoveryItem; readOnly: boo
     <li className="py-3">
       <p className="text-caption-1-medium text-text-secondary">{ITEM_KIND[item.kind]}</p>
       {text === null || question ? <p className="break-words text-body-regular">{item.text}</p> : null}
-      {text !== null && <Textarea className="mt-2" aria-label={question ? 'Ta réponse' : 'Texte corrigé'} placeholder={question ? 'Ta réponse' : undefined} rows={3} value={text} onChange={setText} />}
+      {text !== null && <Textarea className="mt-2" aria-label={question ? tr('Ta réponse') : tr('Texte corrigé')} placeholder={question ? tr('Ta réponse') : undefined} rows={3} value={text} onChange={setText} />}
       {!readOnly && (
         <div className="mt-2 flex flex-wrap gap-2">
           {text !== null ? (
             <>
               <Button size="xs" disabled={saving || !text.trim()} onClick={() => void decide(question ? { status: 'confirmed', kind: 'decision', text: `${item.text} ${text.trim()}` } : { status: 'confirmed', text })}>
-                {question ? 'Enregistrer la réponse' : 'Confirmer'}
+                {question ? tr('Enregistrer la réponse') : tr('Confirmer')}
               </Button>
               <Button variant="secondary" size="xs" onClick={() => setText(null)}>
-                Annuler
+                {tr('Annuler')}
               </Button>
             </>
           ) : (
             <>
               {question ? (
                 <Button size="xs" onClick={() => setText('')}>
-                  Répondre
+                  {tr('Répondre')}
                 </Button>
               ) : (
                 <>
                   {item.status !== 'confirmed' && (
                     <Button size="xs" disabled={saving} onClick={() => void decide({ status: 'confirmed' })}>
-                      Confirmer
+                      {tr('Confirmer')}
                     </Button>
                   )}
                   <Button variant="secondary" size="xs" onClick={() => setText(item.text)}>
-                    Modifier
+                    {tr('Modifier')}
                   </Button>
                 </>
               )}
               {item.status !== 'dismissed' && (
                 <Button variant="secondary" size="xs" disabled={saving} onClick={() => void decide({ status: 'dismissed' })}>
-                  Écarter
+                  {tr('Écarter')}
                 </Button>
               )}
             </>
@@ -82,12 +82,12 @@ export const ItemList = ({ items, readOnly, onChange }: { items: DiscoveryItem[]
 export function ItemsPanel({ items, readOnly, onChange }: { items: DiscoveryItem[]; readOnly: boolean; onChange: () => unknown }) {
   const by = (status: DiscoveryItem['status']) => items.filter((i) => i.status === status);
   const [confirmed, dismissed] = [by('confirmed'), by('dismissed')];
-  if (!confirmed.length && !dismissed.length) return <p className="text-body-regular text-text-secondary">Tes décisions confirmées s’afficheront ici. Rien ne compte comme décidé sans ton accord.</p>;
+  if (!confirmed.length && !dismissed.length) return <p className="text-body-regular text-text-secondary">{tr('Tes décisions confirmées s’afficheront ici. Rien ne compte comme décidé sans ton accord.')}</p>;
   return (
     <>
       {[
-        ['Confirmé', confirmed] as const,
-        ['Écarté', dismissed] as const,
+        [tr('Confirmé'), confirmed] as const,
+        [tr('Écarté'), dismissed] as const,
       ].map(
         ([label, some]) =>
           some.length > 0 && (

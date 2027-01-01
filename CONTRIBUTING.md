@@ -6,10 +6,9 @@ Thank you for wanting to help. Code, translations, bug reports, ideas and better
 
 | Idea | What it involves |
 |---|---|
-| **English interface** | The interface is written in French, directly in the code. It needs a way to hold translations, then the English texts |
+| **Another language** | The texts are written in French in the code, inside `tr()`, and `packages/shared/src/english.ts` holds their English. A third language needs a file like that one |
 | **macOS and Linux** | Atlas is built and tested on Windows only. Stopping programs and isolating checks are the parts tied to Windows |
 | **Antigravity CLI** | A third agent, next to Claude Code and Codex. See `apps/api/src/adapters` |
-| **Backup, restore and export** | Not built yet |
 | **Docs** | Anything that confused you while installing or using Atlas |
 
 For anything large, open an issue first and describe your plan, so nobody does the work twice.
@@ -31,18 +30,18 @@ You need [Node.js](https://nodejs.org) 24 or later and Git. You do **not** need 
 
 To use the chat, the documents and the plan for real, Claude Code must be installed and signed in.
 
-Your data is in the `data` folder, which Git ignores. To try things without touching it, set `ATLAS_DB_PATH` to another file.
+Your data is in `%LOCALAPPDATA%\Atlas\data`. To try things without touching it, set `ATLAS_DB_PATH` to another file.
 
 ## Make a change
 
 1. Create a branch: `git switch -c my-change`.
 2. Keep to one subject, and follow the style of the code around it.
-3. Add or update a test when behaviour changes.
+3. Add or update a test when behaviour changes. A new text on a page goes through `tr()`, with its English in `english.ts`: a test lists what is missing.
 4. Run the checks:
 
    ```bash
    npm run typecheck   # stop Atlas first
-   npm test            # about eight minutes
+   npm test            # about 20 minutes
    npm run smoke       # if you changed the interface; needs Chrome
    ```
 
@@ -57,7 +56,7 @@ Your data is in the `data` folder, which Git ignores. To try things without touc
 A change must not break these:
 
 - **Only the user approves.** The model never approves, launches or accepts anything.
-- **The user's main branch is never touched.** Atlas does not push or merge into it.
+- **The user's main branch changes only when they ask.** Atlas merges into it after a button and a confirmation, and never pushes it.
 - **An agent's report is not proof.** It is shown as unverified until checks and a review confirm it.
 - **Both servers listen on `127.0.0.1` only.**
 - **An applied database migration is never edited.** Add a new one in `apps/api/src/migrations`.

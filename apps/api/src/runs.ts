@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { ConflictException, Controller, HttpCode, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type DocumentType, isActive, type Run, type RunStatus, type Source } from '@atlas/shared';
+import { type DocumentType, isActive, type Run, type RunStatus, type Source, tr } from '@atlas/shared';
 import type { z } from 'zod';
 import type { Block } from './adapters/types.js';
 import { Claude } from './claude.js';
@@ -90,7 +90,7 @@ export class Runs implements OnModuleDestroy {
 
   get(id: string): Run {
     const row = this.db.sql.prepare('SELECT * FROM runs WHERE id = ?').get(id) as Row | undefined;
-    if (!row) throw new NotFoundException("Cette exécution n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Cette exécution n'existe pas."));
     return toRun(row);
   }
 
@@ -127,7 +127,7 @@ export class Runs implements OnModuleDestroy {
         .catch((error: unknown) => {
           if (error instanceof RunProblem) return void this.finish(id, 'Failed', error.message, null);
           this.logger.error(error instanceof Error ? error.stack : String(error));
-          this.finish(id, 'Failed', 'Erreur interne d’Atlas. Le détail est dans le journal du serveur.', null);
+          this.finish(id, 'Failed', tr('Erreur interne d’Atlas. Le détail est dans le journal du serveur.'), null);
         })
         .finally(() => {
           this.live.delete(id);
@@ -139,8 +139,8 @@ export class Runs implements OnModuleDestroy {
 
   cancel(id: string): Run {
     const run = this.get(id);
-    if (!isActive(run.status)) throw new ConflictException('Cette exécution est déjà terminée.');
-    this.finish(id, 'Cancelled', 'Arrêté à ta demande.', null);
+    if (!isActive(run.status)) throw new ConflictException(tr('Cette exécution est déjà terminée.'));
+    this.finish(id, 'Cancelled', tr('Arrêté à ta demande.'), null);
     this.live.get(id)?.abort.abort();
     return this.get(id);
   }
@@ -149,9 +149,9 @@ export class Runs implements OnModuleDestroy {
     const next = this.db.transaction(() => {
       const run = this.get(id);
       this.projects.getOpen(run.projectId);
-      if (isActive(run.status) || run.status === 'Completed') throw new ConflictException('Cette exécution ne peut pas être relancée.');
+      if (isActive(run.status) || run.status === 'Completed') throw new ConflictException(tr('Cette exécution ne peut pas être relancée.'));
       const where = run.kind === 'chat' ? { conversationId: run.conversationId! } : { projectId: run.projectId, documentType: run.kind === 'plan' ? ('plan' as const) : run.documentType! };
-      if (this.latest(where)?.id !== id) throw new ConflictException('Une exécution plus récente existe déjà.');
+      if (this.latest(where)?.id !== id) throw new ConflictException(tr('Une exécution plus récente existe déjà.'));
       const { baseVersion } = this.handlers.get(run.kind)!.retry(run);
       return this.enqueue({ ...run, baseVersion } as NewRun, new Date().toISOString());
     });
@@ -163,7 +163,7 @@ export class Runs implements OnModuleDestroy {
   async onModuleDestroy() {
     this.state = 'closed';
     for (const [id, { abort }] of this.live) {
-      this.finish(id, 'Interrupted', 'Atlas s’est arrêté pendant la réponse.', null);
+      this.finish(id, 'Interrupted', tr('Atlas s’est arrêté pendant la réponse.'), null);
       abort.abort();
     }
     await Promise.all([...this.live.values()].map((l) => l.done));

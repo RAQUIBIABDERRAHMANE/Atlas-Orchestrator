@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, lstatSync, mkdirSync, readFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import type { ChangedFile, Commit, ConflictFile, FileChange, FileDiff } from '@atlas/shared';
+import { type ChangedFile, type Commit, type ConflictFile, type FileChange, type FileDiff, later, tr } from '@atlas/shared';
 import { capture, childEnv } from './processes.js';
 import { redact } from './redact.js';
 
@@ -19,14 +19,14 @@ export async function git(place: Place, args: string[], options: { timeoutMs?: n
   mkdirSync(NO_HOOKS, { recursive: true });
   const where = 'repo' in place ? ['-C', place.repo] : ['--git-dir', place.gitDir, '--work-tree', place.workTree];
   const cwd = 'repo' in place ? place.repo : place.workTree;
-  if (!existsSync(cwd)) throw new GitProblem(`Dossier introuvable : ${cwd}`);
+  if (!existsSync(cwd)) throw new GitProblem(tr`Dossier introuvable : ${cwd}`);
   const { code, stdout, stderr, problem } = await capture(
     { command: 'git', args: [...where, ...[...SAFE, `core.hooksPath=${NO_HOOKS}`, ...(options.config ?? [])].flatMap((c) => ['-c', c]), ...args] },
     { cwd, timeoutMs: options.timeoutMs ?? 60_000, input: options.input, env: { ...childEnv(), GIT_OPTIONAL_LOCKS: '0', GIT_TERMINAL_PROMPT: '0', GIT_DIR: undefined, GIT_WORK_TREE: undefined, GIT_INDEX_FILE: undefined, LC_ALL: 'C', ...options.env } },
   );
-  if (problem === 'missing') throw new GitProblem('Git est introuvable sur ce PC.');
-  if (problem === 'timeout') throw new GitProblem('Git n’a pas répondu à temps.');
-  if (code !== 0 && !options.accept?.includes(code ?? -1)) throw new GitProblem(`Git a refusé (${args[0]}) : ${redact(stderr.trim() || `code ${code}`).slice(0, 500)}`);
+  if (problem === 'missing') throw new GitProblem(tr('Git est introuvable sur ce PC.'));
+  if (problem === 'timeout') throw new GitProblem(tr('Git n’a pas répondu à temps.'));
+  if (code !== 0 && !options.accept?.includes(code ?? -1)) throw new GitProblem(tr`Git a refusé (${args[0]}) : ${redact(stderr.trim() || tr`code ${code}`).slice(0, 500)}`);
   return stdout;
 }
 
@@ -200,8 +200,8 @@ export async function newInstallSteps(place: { gitDir: string; workTree: string 
       const before = parse(await git(place, ['cat-file', 'blob', `${owner}:${file}`], { accept: [128] }));
       const after = parse(readFileSync(here, 'utf8'));
       const same = (list: [string, unknown][], [name, value]: [string, unknown]) => list.some(([n, v]) => n === name && v === value);
-      for (const s of after.scripts) if ((all || INSTALL_SCRIPTS.test(s[0])) && !same(before.scripts, s)) steps.push(`${file}, « ${s[0]} » : ${String(s[1]).slice(0, 200)}`);
-      for (const l of after.libraries) if (elsewhere(String(l[1])) && !same(before.libraries, l)) steps.push(`${file}, bibliothèque « ${l[0]} » : ${String(l[1]).slice(0, 200)}`);
+      for (const s of after.scripts) if ((all || INSTALL_SCRIPTS.test(s[0])) && !same(before.scripts, s)) steps.push(tr`${file}, « ${s[0]} » : ${String(s[1]).slice(0, 200)}`);
+      for (const l of after.libraries) if (elsewhere(String(l[1])) && !same(before.libraries, l)) steps.push(tr`${file}, bibliothèque « ${l[0]} » : ${String(l[1]).slice(0, 200)}`);
     } else if (INSTALL_SETTINGS.test(file) || called.includes(file)) steps.push(file);
   }
   return steps;
@@ -211,7 +211,7 @@ export const merging = (gitDir: string) => existsSync(path.join(gitDir, 'MERGE_H
 /** Starts joining `theirs` in a working copy and leaves the disagreements in its files. No agent's program or Git hook runs. */
 export async function beginMerge(place: { gitDir: string; workTree: string }, theirs: string): Promise<ConflictFile[]> {
   await git(place, ['merge', '--no-commit', '--no-ff', '--no-verify', '-q', theirs], { accept: [1], timeoutMs: 300_000, config: ['merge.conflictStyle=diff3', 'rerere.enabled=false', 'user.name=Atlas', 'user.email=atlas@localhost'] });
-  if (!merging(place.gitDir) && !(await contains(place, 'HEAD', theirs))) throw new GitProblem('Git n’a pas pu commencer à réunir les deux travaux dans la copie.');
+  if (!merging(place.gitDir) && !(await contains(place, 'HEAD', theirs))) throw new GitProblem(tr('Git n’a pas pu commencer à réunir les deux travaux dans la copie.'));
   const stages = new Map<string, string>();
   for (const l of nul(await git(place, ['ls-files', '-u', '-z']))) {
     const file = l.slice(l.indexOf('\t') + 1);
@@ -266,15 +266,15 @@ export function expected(before: RepositorySnapshot, after: RepositorySnapshot, 
   const same = was!.branch === is!.branch && leads(`refs/heads/${was!.branch}`, was!.commit, is!.commit);
   return { ...before, refs, head: same ? after.head : before.head };
 }
-export const SETTINGS_CHANGED = 'Les réglages Git ou les hooks du dépôt ont changé.';
+export const SETTINGS_CHANGED = later('Les réglages Git ou les hooks du dépôt ont changé.');
 /** Differences in plain words. The owner may have made them: Atlas cannot tell. */
 export function unexpected(before: RepositorySnapshot, after: RepositorySnapshot): string[] {
   const names = [...new Set([...Object.keys(before.refs), ...Object.keys(after.refs)])].filter((r) => before.refs[r] !== after.refs[r]).map((r) => r.replace(/^refs\/(heads|remotes|tags)\//, ''));
   const seen = [
-    ...(names.length ? [`Des branches ou étiquettes ont changé : ${names.slice(0, 10).join(', ')}.`] : []),
-    ...(before.head !== after.head && !names.length ? ['Le dossier principal a changé de branche.'] : []),
-    ...(before.status !== after.status ? ['Des fichiers du dossier principal ont changé.'] : []),
-    ...(before.config !== after.config ? [SETTINGS_CHANGED] : []),
+    ...(names.length ? [tr`Des branches ou étiquettes ont changé : ${names.slice(0, 10).join(', ')}.`] : []),
+    ...(before.head !== after.head && !names.length ? [tr('Le dossier principal a changé de branche.')] : []),
+    ...(before.status !== after.status ? [tr('Des fichiers du dossier principal ont changé.')] : []),
+    ...(before.config !== after.config ? [tr(SETTINGS_CHANGED)] : []),
   ];
-  return seen.map((s) => `Hors de la copie de travail, pendant l’exécution : ${s} Si ce n’est pas toi, vérifie-le.`);
+  return seen.map((s) => tr`Hors de la copie de travail, pendant l’exécution : ${s} Si ce n’est pas toi, vérifie-le.`);
 }

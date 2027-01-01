@@ -1,5 +1,5 @@
 'use client';
-import type { AuditPage, ExecutionPage, Overview } from '@atlas/shared';
+import { type AuditPage, type ExecutionPage, type Overview, tr } from '@atlas/shared';
 import { Health, MilestoneSummary, ProjectProgress, useDashboard } from '@/components/atlas/dashboard';
 import { AttentionPanel } from '@/components/atlas/attention';
 import { EventList } from '@/components/atlas/activity';
@@ -22,25 +22,25 @@ export default function Home() {
   const busy = working.data?.executions.filter((e) => e.status !== 'Queued').length ?? 0;
   return (
     <>
-      <PageHeader title="Accueil" detail={overview.data && working.data && [`${active} projet${active > 1 ? 's' : ''} en cours`, busy ? `${busy} agent${busy > 1 ? 's' : ''} au travail` : 'aucun agent au travail'].join(' · ')}>
-        <ButtonLink href="/metrics" variant="secondary" size="small">Mesures</ButtonLink>
+      <PageHeader title={tr('Accueil')} detail={overview.data && working.data && [tr`${active} {0|projet|projets} en cours`, busy ? tr`${busy} {0|agent|agents} au travail` : tr('aucun agent au travail')].join(' · ')}>
+        <ButtonLink href="/metrics" variant="secondary" size="small">{tr('Mesures')}</ButtonLink>
       </PageHeader>
       <AttentionPanel className="mb-6" />
       <ReleaseNotice className="mb-6" />
       {!!working.data?.executions.length && (
-        <Panel title="Agents au travail" className="mb-6">
+        <Panel title={tr('Agents au travail')} className="mb-6">
           <ExecutionItems executions={working.data.executions} />
         </Panel>
       )}
       <div className="grid items-start gap-6 lg:grid-cols-[3fr_2fr]">
         <div className="flex min-w-0 flex-col gap-6">
-        <Panel title="Projets récents" action={<ButtonLink href="/projects" variant="secondary" size="small">Tous les projets</ButtonLink>}>
+        <Panel title={tr('Projets récents')} action={<ButtonLink href="/projects" variant="secondary" size="small">{tr('Tous les projets')}</ButtonLink>}>
           <ProjectProgress dashboard={dashboard} />
         </Panel>
         <Health dashboard={dashboard} />
         <MilestoneSummary dashboard={dashboard} />
         </div>
-        <Panel title="Activité récente" action={<ButtonLink href="/journal" variant="secondary" size="small">Journal</ButtonLink>}>
+        <Panel title={tr('Activité récente')} action={<ButtonLink href="/journal" variant="secondary" size="small">{tr('Journal')}</ButtonLink>}>
           <Loaded {...audit}>{({ events }) => <EventList events={events} />}</Loaded>
         </Panel>
       </div>

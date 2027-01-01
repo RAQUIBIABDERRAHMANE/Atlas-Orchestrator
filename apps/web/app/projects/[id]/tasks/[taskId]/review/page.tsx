@@ -1,5 +1,5 @@
 'use client';
-import type { ReviewState } from '@atlas/shared';
+import { type ReviewState, tr } from '@atlas/shared';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { useProject } from '@/components/atlas/project-context';
@@ -18,7 +18,7 @@ export default function ReviewPage() {
     <>
       <p className="mb-3">
         <Link href={taskUrl} className="rounded-sm text-body-medium text-text-secondary outline-none hover:text-text-primary focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-          ← La tâche
+          {tr('← La tâche')}
         </Link>
       </p>
       <Loaded {...review}>

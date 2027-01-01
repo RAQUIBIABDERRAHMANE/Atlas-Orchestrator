@@ -155,9 +155,11 @@ describe('going back to a copy', () => {
     // What an update leaves next to the data.
     const update = `${file}.before-0011_attachments`;
     writeFileSync(update, readFileSync(path.join(folder(file), name)));
-    const last = readdirSync(path.resolve(import.meta.dirname, '../src/migrations')).toSorted().at(-1)!;
-    expect(last).toContain('_attachments');
-    change(update, `DELETE FROM schema_migrations WHERE name = '${last}'; DROP TABLE task_attachments; DROP TABLE message_attachments; DROP TABLE attachments; DROP TABLE attachment_contents;`);
+    const all = readdirSync(path.resolve(import.meta.dirname, '../src/migrations')).toSorted();
+    const undone = all.slice(all.findIndex((n) => n.includes('_attachments')));
+    // A change added later is undone here too.
+    expect(undone.map((n) => n.slice(5))).toEqual(['attachments.sql', 'usage.sql', 'preview.sql']);
+    change(update, `DELETE FROM schema_migrations WHERE name >= '${undone[0]}'; ALTER TABLE runs DROP COLUMN usage; ALTER TABLE projects DROP COLUMN preview; ALTER TABLE check_runs DROP COLUMN preview; DROP TABLE task_attachments; DROP TABLE message_attachments; DROP TABLE attachments; DROP TABLE attachment_contents;`);
     utimesSync(update, new Date(), new Date());
     expect((await state(app)).backups.map((b) => b.kind)).toContain('update');
     expect((await restore(app, path.basename(update))).status).toBe(200);

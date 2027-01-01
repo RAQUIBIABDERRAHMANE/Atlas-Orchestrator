@@ -1,4 +1,4 @@
-import type { Commit, FileChange } from '@atlas/shared';
+import { type Commit, type FileChange, tr } from '@atlas/shared';
 import { FILE_CHANGE } from '@/lib/labels';
 
 export function FileList({ files, label }: { files: FileChange[]; label: string }) {
@@ -16,7 +16,7 @@ export function FileList({ files, label }: { files: FileChange[]; label: string 
 
 export function CommitList({ commits }: { commits: Commit[] }) {
   return (
-    <ul aria-label="Commits" className="flex flex-col gap-1">
+    <ul aria-label={tr('Commits')} className="flex flex-col gap-1">
       {commits.map((c) => (
         <li key={c.hash} className="flex gap-3 text-body-2-regular">
           <span className="w-18 shrink-0 font-mono text-text-secondary">{c.hash.slice(0, 8)}</span>

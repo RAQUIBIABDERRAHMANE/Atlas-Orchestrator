@@ -1,5 +1,5 @@
 'use client';
-import type { ChangedFile, ReviewState } from '@atlas/shared';
+import { type ChangedFile, type ReviewState, tr } from '@atlas/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Conflict, SolutionPanel } from '@/components/atlas/conflict';
@@ -31,12 +31,12 @@ function ChangesPanel({ state: s }: { state: ReviewState }) {
   if (!s.commit || !s.base) return null;
   return (
     <Panel
-      title="Changements"
+      title={tr('Changements')}
       action={
         last && (
-          <Select aria-label="Changements à afficher" size="sm" className="w-52" selectedKey={range} onSelectionChange={(k) => setRange(String(k))}>
-            <SelectItem id={ALL}>Tout le travail</SelectItem>
-            <SelectItem id="since">{`Depuis la revue ${last.number}`}</SelectItem>
+          <Select aria-label={tr('Changements à afficher')} size="sm" className="w-52" selectedKey={range} onSelectionChange={(k) => setRange(String(k))}>
+            <SelectItem id={ALL}>{tr('Tout le travail')}</SelectItem>
+            <SelectItem id="since">{tr`Depuis la revue ${last.number}`}</SelectItem>
           </Select>
         )
       }
@@ -53,7 +53,7 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
     <>
       <div className="mb-2 flex flex-wrap items-center gap-3">
         <h2 className="min-w-0 flex-1 basis-60 break-words text-title-2-semibold">
-          Relire <span className="text-text-secondary">T-{s.task.number}</span> {s.task.title}
+          {tr('Relire')}{' '}<span className="text-text-secondary">T-{s.task.number}</span> {s.task.title}
         </h2>
         <span role="status">
           <Chip variant="caption" color={TASK_STATUS[s.task.status].color}>{TASK_STATUS[s.task.status].label}</Chip>
@@ -62,42 +62,42 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
       </div>
       {s.branch && (
         <p className="mb-6 break-words text-body-2-regular text-text-secondary">
-          Branche <span className="font-mono">{s.branch}</span>, partie de {s.baseBranch ?? 'l’état du dépôt'}
-          {s.commit && <> · commit <span className="font-mono">{s.commit.slice(0, 8)}</span></>}
+          {tr('Branche')}{' '}<span className="font-mono">{s.branch}</span>{tr`, partie de ${s.baseBranch ?? tr('l’état du dépôt')}`}
+          {s.commit && <> {tr('· commit')} <span className="font-mono">{s.commit.slice(0, 8)}</span></>}
         </p>
       )}
       <div className="flex flex-col gap-6">
         {s.problem && <p role="alert" className="break-words rounded-2xl border border-border-error-default p-4 text-body-regular">{s.problem}</p>}
         {s.conflict && (
-          <Panel title="Conflit avec un autre travail">
+          <Panel title={tr('Conflit avec un autre travail')}>
             <Conflict conflict={s.conflict} version={s.task.version} pilot={project.autopilot} refresh={reload} />
           </Panel>
         )}
         {s.task.status === 'Done' && s.commit && !s.conflict && (
-          <Panel title={s.merged ? 'Travail intégré' : 'Il reste à intégrer ce travail'}>
+          <Panel title={s.merged ? tr('Travail intégré') : tr('Il reste à intégrer ce travail')}>
             <p className="break-words text-body-regular">
               {s.merged ? (
-                'Ce travail est dans ta branche actuelle.'
+                tr('Ce travail est dans ta branche actuelle.')
               ) : s.carries.length > 0 ? (
-                `Sa branche contient aussi ${s.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail : tu intégreras tout ensuite, en une fois.`
+                tr`Sa branche contient aussi ${s.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail : tu intégreras tout ensuite, en une fois.`
               ) : (
                 <>
-                  Fusionne-le ou envoie-le sur GitHub depuis la conversation ou la <Link href={`/projects/${project.id}/git`} className={TEXT_LINK}>page Git du projet</Link>. D’ici là, les tâches qui en dépendent te demanderont confirmation avant de partir sans ce travail.
+                  {tr('Fusionne-le ou envoie-le sur GitHub depuis la conversation ou la')}{' '}<Link href={`/projects/${project.id}/git`} className={TEXT_LINK}>{tr('page Git du projet')}</Link>{tr('. D’ici là, les tâches qui en dépendent te demanderont confirmation avant de partir sans ce travail.')}
                 </>
               )}
             </p>
           </Panel>
         )}
         {s.summary && (
-          <Panel title="Compte rendu de l’agent">
-            <p className="mb-3 text-caption-1-medium text-text-secondary">Écrit par l’agent. Atlas ne l’a pas vérifié.</p>
+          <Panel title={tr('Compte rendu de l’agent')}>
+            <p className="mb-3 text-caption-1-medium text-text-secondary">{tr('Écrit par l’agent. Atlas ne l’a pas vérifié.')}</p>
             <Markdown>{s.summary}</Markdown>
             {onLaunched ? (
               <AttemptLog id={s.attempts[0]!.id} />
             ) : (
               <p className="mt-3">
                 <Link href={`/executions/${s.attempts[0]!.id}`} className={`${TEXT_LINK} text-body-regular`}>
-                  Voir son journal
+                  {tr('Voir son journal')}
                 </Link>
               </p>
             )}
@@ -105,17 +105,17 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
         )}
         {s.workspace && s.task.status !== 'Done' && s.task.status !== 'Cancelled' && <PreviewPanel taskId={s.task.id} projectId={project.id} reload={reload} />}
         {s.solution && <SolutionPanel key={s.solution.commit} taskId={s.task.id} number={s.task.number} solution={s.solution} />}
-        {s.commit ? <ChangesPanel key={s.commit} state={s} /> : !s.problem && s.attempts.length > 0 && <Panel title="Changements"><p className="text-body-regular text-text-secondary">L’agent n’a laissé aucun changement enregistré.</p></Panel>}
+        {s.commit ? <ChangesPanel key={s.commit} state={s} /> : !s.problem && s.attempts.length > 0 && <Panel title={tr('Changements')}><p className="text-body-regular text-text-secondary">{tr('L’agent n’a laissé aucun changement enregistré.')}</p></Panel>}
         <ChecksPanel state={s} projectId={project.id} reload={reload} />
         {s.blocker ? (
-          <Panel title="Ta décision">
-            <p className="text-body-regular text-text-secondary">{s.task.status === 'Done' ? 'Tu as déjà accepté ce travail.' : s.blocker}</p>
+          <Panel title={tr('Ta décision')}>
+            <p className="text-body-regular text-text-secondary">{s.task.status === 'Done' ? tr('Tu as déjà accepté ce travail.') : s.blocker}</p>
           </Panel>
         ) : (
           <DecisionPanel key={`${s.commit}${s.reviews.length}`} state={s} onDecided={onDecided} />
         )}
         {s.reviews.length > 0 && (
-          <Panel title="Revues">
+          <Panel title={tr('Revues')}>
             <ReviewHistory reviews={s.reviews} />
           </Panel>
         )}

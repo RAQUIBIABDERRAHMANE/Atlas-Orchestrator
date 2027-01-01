@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, rmSync, unlinkSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import type { Commit, FileChange, Project, Task, TaskStatus, Workspace } from '@atlas/shared';
+import { type Commit, type FileChange, type Project, type Task, type TaskStatus, tr, type Workspace } from '@atlas/shared';
 import { z } from 'zod';
 import { Audit } from './audit.js';
 import { Combined } from './combined.js';
@@ -83,7 +83,7 @@ export class Workspaces {
   /** Where a new working copy would start: the combined work when there is some, or what is checked out in the project's folder. */
   async base(project: Project): Promise<{ branch: string | null; commit: string; dirty: boolean }> {
     const { branch, commit, files } = await checkout({ repo: project.repositoryPath! }, 'normal');
-    if (!commit) throw new GitProblem('Ce dépôt n’a encore aucun commit. Fais-en un premier, puis relance.');
+    if (!commit) throw new GitProblem(tr('Ce dépôt n’a encore aucun commit. Fais-en un premier, puis relance.'));
     return { ...((await this.combined.start(project)) ?? { branch, commit }), dirty: files.length > 0 };
   }
 
@@ -108,7 +108,7 @@ export class Workspaces {
   async ensure(project: Project, task: Task): Promise<WorkspaceRow> {
     const known = this.ofTask(task.id);
     if (known) {
-      if (!existsSync(known.path)) throw new GitProblem(`La copie de travail a disparu : ${known.path}. Retire-la dans la page Git, puis relance : une nouvelle copie sera créée.`);
+      if (!existsSync(known.path)) throw new GitProblem(tr`La copie de travail a disparu : ${known.path}. Retire-la dans la page Git, puis relance : une nouvelle copie sera créée.`);
       return known;
     }
     const repo = path.resolve(project.repositoryPath!);
@@ -130,10 +130,10 @@ export class Workspaces {
   private async create(project: Project, task: Task, repo: string, old?: WorkspaceRow): Promise<WorkspaceRow> {
     const root = path.resolve(this.settings.get().values.worktreesPath ?? this.fallback);
     for (let dir = root; ; dir = path.dirname(dir)) {
-      if (existsSync(path.join(dir, '.git'))) throw new GitProblem(`Le dossier des copies de travail (${root}) est dans un dépôt Git. Choisis-en un autre dans les réglages.`);
+      if (existsSync(path.join(dir, '.git'))) throw new GitProblem(tr`Le dossier des copies de travail (${root}) est dans un dépôt Git. Choisis-en un autre dans les réglages.`);
       if (dir === path.dirname(dir)) break;
     }
-    if (inside(repo, root)) throw new GitProblem('Le dossier des copies de travail est dans le dépôt du projet. Choisis-en un autre dans les réglages.');
+    if (inside(repo, root)) throw new GitProblem(tr('Le dossier des copies de travail est dans le dépôt du projet. Choisis-en un autre dans les réglages.'));
     const place = { repo };
     const { branch: baseBranch, commit } = old ? { branch: old.baseBranch, commit: old.baseCommit } : await this.base(project);
     const branches = new Set((await git(place, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/atlas/'])).split('\n'));
@@ -174,7 +174,7 @@ export class Workspaces {
   private async unlink(w: WorkspaceRow): Promise<string[]> {
     const links = await folderLinks(placeOf(w));
     for (const l of links) unlinkSync(path.join(w.path, l));
-    return links.length ? [`La copie contenait ${links.length > 1 ? 'des liens' : 'un lien'} vers un autre dossier : ${links.slice(0, 5).join(', ')}. Atlas ${links.length > 1 ? 'les a retirés, sans toucher aux dossiers visés' : 'l’a retiré, sans toucher au dossier visé'}.`] : [];
+    return links.length ? [tr`La copie contenait ${links.length > 1 ? tr('des liens') : tr('un lien')} vers un autre dossier : ${links.slice(0, 5).join(', ')}. Atlas ${links.length > 1 ? tr('les a retirés, sans toucher aux dossiers visés') : tr('l’a retiré, sans toucher au dossier visé')}.`] : [];
   }
 
   /** After an attempt, once its program is gone: records the work in a commit and says what changed. */
@@ -183,12 +183,12 @@ export class Workspaces {
     const notices = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
     notices.push(...this.unexpected(w.repositoryPath, before.repository, after));
-    if (branch !== w.branch) return { headAfter: null, files: [], commits: [], notices: [...notices, `La copie de travail n’est plus sur la branche ${w.branch}. Atlas n’a rien enregistré : vérifie-la.`] };
+    if (branch !== w.branch) return { headAfter: null, files: [], commits: [], notices: [...notices, tr`La copie de travail n’est plus sur la branche ${w.branch}. Atlas n’a rien enregistré : vérifie-la.`] };
     // After a crash, the commit can be Atlas's own: its message names the attempt.
     const recorded = tip !== before.head && (await git(place, ['log', '-1', '--format=%P%n%B', tip!])).trim() === `${before.head}\n${message}`.trim();
-    if (tip !== before.head && !recorded) notices.push('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.');
-    if (changes.length && before.repository.config !== after.config) notices.push('Atlas n’a pas enregistré les modifications, car les réglages Git du dépôt ont changé pendant l’exécution.');
-    else if (changes.length > MANY_FILES) notices.push(`${changes.length} fichiers ont changé : sans doute un dossier à ignorer (node_modules, dist…). Atlas ne les a pas enregistrés dans un commit.`);
+    if (tip !== before.head && !recorded) notices.push(tr('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.'));
+    if (changes.length && before.repository.config !== after.config) notices.push(tr('Atlas n’a pas enregistré les modifications, car les réglages Git du dépôt ont changé pendant l’exécution.'));
+    else if (changes.length > MANY_FILES) notices.push(tr`${changes.length} fichiers ont changé : sans doute un dossier à ignorer (node_modules, dist…). Atlas ne les a pas enregistrés dans un commit.`);
     else if (changes.length) {
       await git(place, ['add', '-A'], { timeoutMs: 120_000 });
       await git(place, ['commit', '-q', '--no-verify', '-F', '-'], { input: message, config: ['user.name=Atlas', 'user.email=atlas@localhost'], timeoutMs: 120_000 });
@@ -232,17 +232,17 @@ export class Workspaces {
     const links = await this.unlink(w);
     const [after, { branch, commit: tip, files: changes }] = await Promise.all([snapshot(w.repositoryPath), checkout(place)]);
     const notices = [...links, ...(o.before ? this.unexpected(w.repositoryPath, o.before, after) : [])];
-    if (branch !== w.branch) throw new GitProblem(`La copie de travail n’est plus sur la branche ${w.branch}.`);
-    if (o.before && o.before.config !== after.config) throw new GitProblem(`${SETTINGS_CHANGED} Atlas n’a pas enregistré cette solution.`);
-    if (changes.length > o.known + MANY_FILES) throw new GitProblem(`${changes.length - o.known} fichiers de trop ont changé : sans doute un dossier à ignorer (node_modules, dist…).`);
-    if (tip !== o.ours && o.before) notices.push('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.');
+    if (branch !== w.branch) throw new GitProblem(tr`La copie de travail n’est plus sur la branche ${w.branch}.`);
+    if (o.before && o.before.config !== after.config) throw new GitProblem(tr`${tr(SETTINGS_CHANGED)} Atlas n’a pas enregistré cette solution.`);
+    if (changes.length > o.known + MANY_FILES) throw new GitProblem(tr`${changes.length - o.known} fichiers de trop ont changé : sans doute un dossier à ignorer (node_modules, dist…).`);
+    if (tip !== o.ours && o.before) notices.push(tr('L’agent a fait lui-même des commits, alors que c’est le rôle d’Atlas.'));
     // Also when no file differs: keeping one side everywhere is a solution to record.
     if (merging(w.gitDir) || changes.length) {
       await git(place, ['add', '-A'], { timeoutMs: 120_000 });
       await git(place, ['commit', '-q', '--no-verify', '--allow-empty', '-F', '-'], { input: o.message, config: ['user.name=Atlas', 'user.email=atlas@localhost'], timeoutMs: 120_000 });
     }
     const headAfter = await head(place);
-    if (!(await contains(place, headAfter, o.ours)) || !(await contains(place, headAfter, o.theirs))) throw new GitProblem('Le résultat ne contient pas les deux travaux : la réunion a été annulée en route.');
+    if (!(await contains(place, headAfter, o.ours)) || !(await contains(place, headAfter, o.theirs))) throw new GitProblem(tr('Le résultat ne contient pas les deux travaux : la réunion a été annulée en route.'));
     const [files, commits] = await Promise.all([changedBetween(place, o.theirs, headAfter), commitsBetween(place, o.theirs, headAfter)]);
     return { headAfter, files: files.slice(0, MANY_FILES), commits: commits.filter((c) => c.hash === headAfter), notices };
   }
@@ -281,7 +281,7 @@ export class Workspaces {
       id: w.id, projectId: r.project_id as string, projectName: r.project_name as string, taskId: w.taskId, taskNumber: r.number as number, taskTitle: r.title as string, taskStatus: r.status as TaskStatus,
       path: w.path, exists: existsSync(w.path), branch: w.branch, baseBranch: w.baseBranch, baseCommit: w.baseCommit, files: w.files, commits: [], uncommitted: [], merged: false, carries: [], overlaps: [], problem: null, busy: r.busy === 1, createdAt: r.created_at as string,
     };
-    if (!base.exists) return { ...base, problem: 'Le dossier a disparu du disque.' };
+    if (!base.exists) return { ...base, problem: tr('Le dossier a disparu du disque.') };
     try {
       const place = placeOf(w);
       const { commit, files: uncommitted } = await checkout(place);
@@ -302,9 +302,9 @@ export class Workspaces {
     this.refuseIfBusy(w.taskId);
     try {
       const { files, branch } = await checkout(placeOf(w));
-      if (branch !== w.branch) throw new ConflictException(`La copie de travail n’est plus sur la branche ${w.branch}.`);
+      if (branch !== w.branch) throw new ConflictException(tr`La copie de travail n’est plus sur la branche ${w.branch}.`);
       const known = new Set(seen);
-      if (!files.length || files.some((f) => !known.has(f.path))) throw new ConflictException('Les modifications ont changé depuis l’affichage. Recharge la page.');
+      if (!files.length || files.some((f) => !known.has(f.path))) throw new ConflictException(tr('Les modifications ont changé depuis l’affichage. Recharge la page.'));
       this.refuseIfBusy(w.taskId);
       await this.unlink(w);
       await git(placeOf(w), ['reset', '-q', '--hard']);
@@ -317,12 +317,12 @@ export class Workspaces {
 
   private kept(id: string): Row {
     const row = this.db.sql.prepare('SELECT * FROM workspaces WHERE id = ? AND removed_at IS NULL').get(id) as Row | undefined;
-    if (!row) throw new NotFoundException("Cette copie de travail n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Cette copie de travail n'existe pas."));
     return row;
   }
   private refuseIfBusy(taskId: string) {
-    if (this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(taskId)) throw new ConflictException('Un agent utilise cette copie de travail. Arrête-le d’abord.');
-    if (this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND ended_at IS NULL').get(taskId)) throw new ConflictException('Des vérifications utilisent cette copie de travail. Arrête-les d’abord.');
+    if (this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(taskId)) throw new ConflictException(tr('Un agent utilise cette copie de travail. Arrête-le d’abord.'));
+    if (this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND ended_at IS NULL').get(taskId)) throw new ConflictException(tr('Des vérifications utilisent cette copie de travail. Arrête-les d’abord.'));
   }
 
   /** Removes the folder. The branch and its commits stay in the repository. */
@@ -333,7 +333,7 @@ export class Workspaces {
     if (existsSync(w.path)) {
       try {
         // Without --force, Git itself refuses when something is not committed.
-        if ((await checkout(placeOf(w))).files.length) throw new ConflictException('Cette copie contient des modifications non enregistrées. Enregistre-les dans un commit ou annule-les d’abord.');
+        if ((await checkout(placeOf(w))).files.length) throw new ConflictException(tr('Cette copie contient des modifications non enregistrées. Enregistre-les dans un commit ou annule-les d’abord.'));
         await git({ repo: w.repositoryPath }, ['worktree', 'remove', w.path], { timeoutMs: 120_000 });
       } catch (error) {
         throw error instanceof GitProblem ? new ConflictException(error.message) : error;

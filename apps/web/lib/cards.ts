@@ -1,6 +1,4 @@
-import {
-  type Attention, type CommandRequest, type ConflictState, type DeskExtras, type DiscoveryItem, type DocumentSummary, type DocumentType, type ExecutionSummary, isActive, isOwnerAnswer, isRunner, type Plan, type Recap, type Run, type RunStatus, type Task,
-} from '@atlas/shared';
+import { type Attention, type CommandRequest, type ConflictState, type DeskExtras, type DiscoveryItem, type DocumentSummary, type DocumentType, type ExecutionSummary, isActive, isOwnerAnswer, isRunner, type Plan, type Recap, type Run, type RunStatus, type Task, tr } from '@atlas/shared';
 
 export interface DeskState {
   items: DiscoveryItem[];
@@ -105,7 +103,7 @@ function startOf({ items, documents, plan, suggestion }: Pick<DeskState, 'items'
     const open = latest?.status === 'Draft' || latest?.status === 'In Review';
     if (!open && !used(run) && !(latest && latest.createdAt > suggestion.at)) {
       const enough = items.some((i) => i.status === 'confirmed' && i.kind !== 'question') || documents.some((d) => d.type === 'prd' && d.approvedNumber);
-      return { kind: 'start', key: `start-${type}`, what: type, exists: !!latest, blocker: enough ? null : 'Confirme d’abord au moins une décision : Atlas ne rédige qu’à partir de ce que tu as validé.' };
+      return { kind: 'start', key: `start-${type}`, what: type, exists: !!latest, blocker: enough ? null : tr('Confirme d’abord au moins une décision : Atlas ne rédige qu’à partir de ce que tu as validé.') };
     }
   }
   // No PRD yet: the button is there as soon as there is something to write from, whatever Atlas says.

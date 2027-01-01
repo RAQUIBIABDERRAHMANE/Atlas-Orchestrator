@@ -1,5 +1,5 @@
 'use client';
-import { type ApiError, type Attachment, language, MAX_FILE_BYTES } from '@atlas/shared';
+import { type ApiError, type Attachment, language, MAX_FILE_BYTES, tr } from '@atlas/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export class ApiFailure extends Error {
@@ -23,26 +23,26 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: 
   try {
     res = await fetch(`/api${path}`, { method, cache: 'no-store', ...(body !== undefined && (body instanceof ArrayBuffer ? { headers: { 'content-type': 'application/octet-stream' }, body } : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })) });
   } catch {
-    throw new ApiFailure('Atlas ne répond pas. Vérifie que le serveur est lancé.', 0);
+    throw new ApiFailure(tr('Atlas ne répond pas. Vérifie que le serveur est lancé.'), 0);
   }
   followLanguage(res);
   const data = await res.json().catch(() => null);
   if (res.ok) return data as T;
   const error = data as ApiError | null;
-  throw new ApiFailure(error?.message ?? "L'API d'Atlas ne répond pas. Vérifie qu'elle est lancée.", res.status, error?.fields);
+  throw new ApiFailure(error?.message ?? tr("L'API d'Atlas ne répond pas. Vérifie qu'elle est lancée."), res.status, error?.fields);
 }
 
 /** Sends a file as it is. */
 export async function upload(projectId: string, file: File): Promise<Attachment> {
-  if (file.size > MAX_FILE_BYTES) throw new ApiFailure('Trop gros : 5 Mo au maximum.', 413);
+  if (file.size > MAX_FILE_BYTES) throw new ApiFailure(tr('Trop gros : 5 Mo au maximum.'), 413);
   // Read first: a folder dropped on the page looks like a file until then.
   const content = await file.arrayBuffer().catch(() => {
-    throw new ApiFailure('Ce fichier ne peut pas être lu. Si c’est un dossier, choisis ses fichiers.', 0);
+    throw new ApiFailure(tr('Ce fichier ne peut pas être lu. Si c’est un dossier, choisis ses fichiers.'), 0);
   });
   return api<Attachment>('POST', `/projects/${projectId}/files?name=${encodeURIComponent(file.name)}`, content);
 }
 
-export const messageOf = (error: unknown) => (error instanceof Error ? error.message : 'Erreur inconnue.');
+export const messageOf = (error: unknown) => (error instanceof Error ? error.message : tr('Erreur inconnue.'));
 
 /** Loads `path`; keeps showing the previous data while it reloads. */
 export function useApi<T>(path: string) {

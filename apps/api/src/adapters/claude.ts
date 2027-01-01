@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { CLAUDE_MODELS, type Diagnostic } from '@atlas/shared';
+import { type AgentCapability, CLAUDE_MODELS, type Diagnostic, language, tr } from '@atlas/shared';
 import { capture, childEnv, type Command } from '../processes.js';
 import { TOOLS } from './claude-guard.js';
 import { type Adapter, atLeast, claudeUsage, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, userMessage, versionOf } from './types.js';
@@ -23,11 +23,11 @@ const quote = (p: string) => `"${p.replaceAll('\\', '/')}"`;
 const INLINE = /(?:^|[\s;&|(])(?:(?:node|deno|bun)(?:\.exe)?\s+(?:-\S+\s+)*(?:-e|-p|-pe|--eval|--print|eval)|(?:python3?|py)(?:\.exe)?\s+(?:-\S+\s+)*-c|(?:ruby|perl)(?:\.exe)?\s+(?:-\S+\s+)*-e|php(?:\.exe)?\s+(?:-\S+\s+)*-r)(?:\s|$|['"])/;
 /** Claude Code explains a refusal to the model, at length and in English. The owner gets the reason and the command. */
 export function refusalText(tool: string, message: string, command: string): string {
-  const what = command ? ` : « ${command.split('\n')[0]!.slice(0, 150)}${command.includes('\n') || command.length > 150 ? '…' : ''} »` : '';
-  if (/inline code/i.test(message) || (tool === 'Bash' && INLINE.test(command))) return `Refusé par Claude Code${what}. Cette commande contient du code écrit sur place : il ne peut pas vérifier quels fichiers ce code lirait.`;
-  if (/outside/i.test(message) && !/read block/i.test(message)) return `Refusé par Claude Code${what || ` : ${tool}`}. Le fichier est hors de la copie de travail.`;
+  const what = command ? tr` : « ${command.split('\n')[0]!.slice(0, 150)}${command.includes('\n') || command.length > 150 ? '…' : ''} »` : '';
+  if (/inline code/i.test(message) || (tool === 'Bash' && INLINE.test(command))) return tr`Refusé par Claude Code${what}. Cette commande contient du code écrit sur place : il ne peut pas vérifier quels fichiers ce code lirait.`;
+  if (/outside/i.test(message) && !/read block/i.test(message)) return tr`Refusé par Claude Code${what || ` : ${tool}`}. Le fichier est hors de la copie de travail.`;
   const reason = (/What required approval: ([\s\S]*)/.exec(message)?.[1] ?? message).trim();
-  return `Refusé par Claude Code${what || ` : ${tool}`}. Cette action demande une autorisation.${reason ? ` Détail : ${reason.length > 200 ? `${reason.slice(0, 200)}…` : reason}` : ''}`;
+  return tr`Refusé par Claude Code${what || ` : ${tool}`}. Cette action demande une autorisation.${reason ? tr` Détail : ${reason.length > 200 ? `${reason.slice(0, 200)}…` : reason}` : ''}`;
 }
 
 const controlAnswer = (id: string, response: object) => JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: id, response } });
@@ -41,19 +41,21 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
     minimumVersion: MINIMUM,
     testedVersion: '2.1.358',
     models: CLAUDE_MODELS,
-    capabilities: [
-      { label: 'Choix du modèle', support: 'yes', detail: 'Le modèle utilisé est confirmé par Claude Code.' },
-      { label: 'Choix de l’effort', support: 'unknown', detail: 'Demandé à Claude Code, qui ne confirme pas le niveau appliqué.' },
-      { label: 'Suivi en direct', support: 'yes', detail: 'Messages, commandes, fichiers et refus.' },
-      { label: 'Signal de fin', support: 'yes', detail: 'Sans ce signal, le résultat est « incertain ».' },
-      { label: 'Arrêt', support: 'yes', detail: 'Le programme et ceux qu’il a lancés sont arrêtés.' },
-      { label: 'Commandes', support: 'yes', detail: 'Il te demande d’abord, dans le chat. Les simples lectures passent.' },
-      { label: 'Internet', support: 'yes', detail: 'Par les commandes que tu autorises, par exemple « npm install ».' },
-      { label: 'Isolation par le système', support: 'no', detail: 'Elle n’existe pas pour Claude Code sous Windows.' },
-    ],
-    containment:
-      'Ses outils de fichiers ne sortent pas de la copie de travail. Il te demande avant chaque commande, sauf les simples lectures et les vérifications du projet. Atlas refuse toujours celles qui sortent visiblement de la copie, qui envoient ou qui publient. Une commande autorisée s’exécute avec tes droits : si elle lance un programme écrit par l’agent, ce programme n’est pas contrôlé.',
-    rules: 'Tu peux lire et modifier les fichiers de ce dossier et lancer des commandes Bash. Ne laisse aucun programme en arrière-plan. Le propriétaire autorise chaque commande, sauf les simples lectures et les vérifications du projet : ton appel attend sa réponse, parfois longtemps. Demande donc peu de commandes, une action par appel, avec une description claire en français de son but ; préfère les commandes du projet au code écrit sur place. S’il refuse, suis sa consigne, ne relance pas la commande et ne la contourne pas. Les programmes installés hors de ce dossier, comme un navigateur, ne sont pas accessibles : écris dans ton compte rendu ce que le propriétaire doit vérifier à l’écran.',
+    get capabilities() {
+      return [
+      { label: tr('Choix du modèle'), support: 'yes', detail: tr('Le modèle utilisé est confirmé par Claude Code.') },
+      { label: tr('Choix de l’effort'), support: 'unknown', detail: tr('Demandé à Claude Code, qui ne confirme pas le niveau appliqué.') },
+      { label: tr('Suivi en direct'), support: 'yes', detail: tr('Messages, commandes, fichiers et refus.') },
+      { label: tr('Signal de fin'), support: 'yes', detail: tr('Sans ce signal, le résultat est « incertain ».') },
+      { label: tr('Arrêt'), support: 'yes', detail: tr('Le programme et ceux qu’il a lancés sont arrêtés.') },
+      { label: tr('Commandes'), support: 'yes', detail: tr('Il te demande d’abord, dans le chat. Les simples lectures passent.') },
+      { label: 'Internet', support: 'yes', detail: tr('Par les commandes que tu autorises, par exemple « npm install ».') },
+      { label: tr('Isolation par le système'), support: 'no', detail: tr('Elle n’existe pas pour Claude Code sous Windows.') },
+      ] satisfies AgentCapability[];
+    },
+    get containment() { return tr('Ses outils de fichiers ne sortent pas de la copie de travail. Il te demande avant chaque commande, sauf les simples lectures et les vérifications du projet. Atlas refuse toujours celles qui sortent visiblement de la copie, qui envoient ou qui publient. Une commande autorisée s’exécute avec tes droits : si elle lance un programme écrit par l’agent, ce programme n’est pas contrôlé.'); },
+    /** Read again at each run: the owner reads these descriptions. */
+    get rules() { return `Tu peux lire et modifier les fichiers de ce dossier et lancer des commandes Bash. Ne laisse aucun programme en arrière-plan. Le propriétaire autorise chaque commande, sauf les simples lectures et les vérifications du projet : ton appel attend sa réponse, parfois longtemps. Demande donc peu de commandes, une action par appel, avec une description claire en ${{ fr: 'français', en: 'anglais' }[language()]} de son but ; préfère les commandes du projet au code écrit sur place. S’il refuse, suis sa consigne, ne relance pas la commande et ne la contourne pas. Les programmes installés hors de ce dossier, comme un navigateur, ne sont pas accessibles : écris dans ton compte rendu ce que le propriétaire doit vérifier à l’écran.`; },
 
     async check() {
       const run = (...args: string[]) => capture({ command: cli.command, args: [...cli.args, ...args] }, { timeoutMs: 20_000 });
@@ -68,9 +70,9 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
       }
       const recent = installed && atLeast(version, MINIMUM);
       const diagnostics: Diagnostic[] = [
-        { label: 'Installé', ok: installed, detail: installed ? `Version ${version}` : 'Claude Code est introuvable sur ce PC.' },
-        ...(installed ? [{ label: 'Version', ok: recent, detail: recent ? `Au moins ${MINIMUM}, nécessaire pour borner ses outils de fichiers.` : `Version ${MINIMUM} ou plus récente nécessaire. Lance « claude update ».` }] : []),
-        ...(installed ? [{ label: 'Connexion', ok: loggedIn, detail: loggedIn ? 'Connecté avec ton abonnement.' : 'Lance « claude » dans un terminal et connecte-toi.' }] : []),
+        { label: tr('Installé'), ok: installed, detail: installed ? tr`Version ${version}` : tr('Claude Code est introuvable sur ce PC.') },
+        ...(installed ? [{ label: tr('Version'), ok: recent, detail: recent ? tr`Au moins ${MINIMUM}, nécessaire pour borner ses outils de fichiers.` : tr`Version ${MINIMUM} ou plus récente nécessaire. Lance « claude update ».` }] : []),
+        ...(installed ? [{ label: tr('Connexion'), ok: loggedIn, detail: loggedIn ? tr('Connecté avec ton abonnement.') : tr('Lance « claude » dans un terminal et connecte-toi.') }] : []),
       ];
       return { ready: diagnostics.every((d) => d.ok), version, executable: cli.args[0] ?? cli.command, diagnostics, models: CLAUDE_MODELS };
     },
@@ -79,7 +81,7 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
       const settings = {
         permissions: { blockReadsOutsideWorkingDirectories: true, blockWritesOutsideWorkingDirectories: true },
         // Fails closed: if the check cannot run, the call is refused.
-        hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `${quote(process.execPath)} ${quote(guard())} ${quote(workspace)} ${atlasPorts.join(',')}`, onFailure: 'block', timeout: 30 }] }] },
+        hooks: { PreToolUse: [{ matcher: '*', hooks: [{ type: 'command', command: `${quote(process.execPath)} ${quote(guard())} ${quote(workspace)} ${quote(atlasPorts.join(','))} ${language()}`, onFailure: 'block', timeout: 30 }] }] },
       };
       return {
         command: cli.command,
@@ -113,11 +115,11 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
           const extra = (Array.isArray(e.tools) ? e.tools : ['?']).filter((t) => t !== ADDED && !TOOLS.includes(String(t)));
           const servers = Array.isArray(e.mcp_servers) ? e.mcp_servers.map((s) => str(obj(s).name) || '?') : ['?'];
           const found = [...extra.map(String), ...servers].slice(0, 5).join(', ').slice(0, 200);
-          if (found) return [{ type: 'unsafe', reason: `Claude Code a reçu des outils qu’Atlas n’a pas autorisés (${found}). Session arrêtée par sécurité.` }];
+          if (found) return [{ type: 'unsafe', reason: tr`Claude Code a reçu des outils qu’Atlas n’a pas autorisés (${found}). Session arrêtée par sécurité.` }];
           const added = (e.tools as unknown[]).includes(ADDED);
           return [
             ...(str(e.model) ? [{ type: 'model' as const, model: str(e.model) }] : []),
-            ...(added ? [{ type: 'event' as const, event: 'notice' as const, text: `Claude Code a ajouté de lui-même son outil d’attente (${ADDED}). Atlas lui en refuse l’usage, et le travail continue.` }] : []),
+            ...(added ? [{ type: 'event' as const, event: 'notice' as const, text: tr`Claude Code a ajouté de lui-même son outil d’attente (${ADDED}). Atlas lui en refuse l’usage, et le travail continue.` }] : []),
           ];
         }
         if (e.type === 'system' && e.subtype === 'permission_denied') {
@@ -129,12 +131,12 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
         if (e.type === 'control_request') {
           const id = str(e.request_id);
           const q = obj(e.request);
-          if (q.subtype !== 'can_use_tool') return [{ type: 'reply', line: JSON.stringify({ type: 'control_response', response: { subtype: 'error', request_id: id, error: 'Atlas ne connaît pas cette demande.' } }) }];
+          if (q.subtype !== 'can_use_tool') return [{ type: 'reply', line: JSON.stringify({ type: 'control_response', response: { subtype: 'error', request_id: id, error: tr('Atlas ne connaît pas cette demande.') } }) }];
           const command = str(obj(q.input).command);
           // Only commands are the owner's to allow. A path outside the copy never is.
           const outside = str(q.blocked_path) || q.decision_reason_type === 'workingDir';
           if (q.tool_name === 'Bash' && command && !outside) return [{ type: 'ask', id, command, purpose: str(obj(q.input).description) || str(q.description), input: obj(q.input) }];
-          return [{ type: 'reply', line: controlAnswer(id, { behavior: 'deny', message: `Refusé par Atlas : ${outside ? 'c’est hors de la copie de travail' : `« ${str(q.tool_name)} » n’est pas permis ici`}.` }) }];
+          return [{ type: 'reply', line: controlAnswer(id, { behavior: 'deny', message: tr`Refusé par Atlas : ${outside ? tr('c’est hors de la copie de travail') : tr`« ${str(q.tool_name)} » n’est pas permis ici`}.` }) }];
         }
         if (e.type === 'rate_limit_event') {
           const info = obj(e.rate_limit_info);
@@ -149,7 +151,7 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
             if (c.name === 'Bash') commands.set(str(c.id), str(input.command));
             if (c.name === 'Bash') return [{ type: 'event', event: 'command', text: str(input.command) }];
             const target = str(input.file_path) || str(input.pattern) || str(input.path);
-            return [{ type: 'event', event: 'file', text: `${{ Read: 'Lecture', Edit: 'Modification', Write: 'Écriture', Glob: 'Recherche de fichiers', Grep: 'Recherche' }[str(c.name)] ?? str(c.name)} : ${target}` }];
+            return [{ type: 'event', event: 'file', text: `${{ Read: tr('Lecture'), Edit: tr('Modification'), Write: tr('Écriture'), Glob: tr('Recherche de fichiers'), Grep: tr('Recherche') }[str(c.name)] ?? str(c.name)} : ${target}` }];
           });
         }
         if (e.type === 'user') {
@@ -167,11 +169,11 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
         // `subtype` can say "success" on an error; only is_error counts (phase 0).
         const ok = e.is_error === false;
         const credits = !ok && needsCredits(e.api_error_code);
-        const detail = credits ? CREDITS_HINT : str(e.result) || str(e.subtype);
+        const detail = credits ? tr(CREDITS_HINT) : str(e.result) || str(e.subtype);
         const usage = claudeUsage(e);
         return [
           ...(!ok && !credits && (quotaUntil || QUOTA.test(detail)) ? [{ type: 'quota' as const, until: quotaUntil, text: detail }] : []),
-          { type: 'end', ok, summary: ok ? detail : null, usage, error: ok ? null : LOGIN.test(detail) ? 'Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis relance.' : detail || 'Claude Code a signalé une erreur.', hopeless: credits || LOGIN.test(detail) },
+          { type: 'end', ok, summary: ok ? detail : null, usage, error: ok ? null : LOGIN.test(detail) ? tr('Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis relance.') : detail || tr('Claude Code a signalé une erreur.'), hopeless: credits || LOGIN.test(detail) },
         ];
       };
     },

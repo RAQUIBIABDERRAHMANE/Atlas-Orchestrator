@@ -1,13 +1,15 @@
-import type { Metadata } from 'next';
+import { later, tr } from '@atlas/shared';
 import { ExecutionList } from '@/components/atlas/runtime/list';
 import { PauseControl } from '@/components/atlas/runtime/pause';
 import { PageHeader } from '@/components/atlas/ui';
+import { readLanguage, titled } from '@/lib/server-language';
 
-export const metadata: Metadata = { title: 'Exécutions' };
-export default function Page() {
+export const generateMetadata = titled(later('Exécutions'));
+export default async function Page() {
+  await readLanguage();
   return (
     <>
-      <PageHeader title="Exécutions" />
+      <PageHeader title={tr('Exécutions')} />
       <PauseControl projectId={null} />
       <ExecutionList />
     </>

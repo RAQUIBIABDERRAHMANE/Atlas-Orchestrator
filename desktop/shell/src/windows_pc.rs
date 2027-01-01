@@ -2,6 +2,7 @@
 use windows::{
     Win32::{
         Foundation::{CloseHandle, HWND, RECT},
+        Globalization::GetUserDefaultUILanguage,
         Graphics::Gdi::{CreateRectRgn, DeleteObject, GetMonitorInfoW, GetWindowRgnBox, MONITOR_DEFAULTTOPRIMARY, MONITORINFO, MonitorFromWindow, SetWindowRgn},
         System::Threading::{CreateMutexW, OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE},
         UI::{
@@ -21,6 +22,10 @@ use winreg::{
 
 const RUN: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 
+/// The language of Windows itself, as its number.
+pub fn language() -> u16 {
+    unsafe { GetUserDefaultUILanguage() }
+}
 /// Opens a page or a folder with the program that the owner uses for it.
 pub fn open(what: &str) {
     unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(what), None, None, SW_SHOWNORMAL) };

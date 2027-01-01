@@ -1,5 +1,5 @@
 'use client';
-import type { Project } from '@atlas/shared';
+import { type Project, tr } from '@atlas/shared';
 import { motion } from 'motion/react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
@@ -14,9 +14,9 @@ import { useLive } from '@/lib/live';
 import { cx } from '@/utils/cx';
 
 /** The pages of every day. */
-const TABS = [{ slug: '', label: 'Vue d’ensemble' }, { slug: 'chat', label: 'Chat' }, { slug: 'tasks', label: 'Tâches' }, { slug: 'documents', label: 'Documents' }, { slug: 'git', label: 'Git' }];
+const TABS = [{ slug: '', get label() { return tr('Vue d’ensemble'); } }, { slug: 'chat', get label() { return tr('Chat'); } }, { slug: 'tasks', get label() { return tr('Tâches'); } }, { slug: 'documents', get label() { return tr('Documents'); } }, { slug: 'git', get label() { return tr('Git'); } }];
 /** The others, under « Plus ». The open one shows as a tab too. */
-const MORE = [{ slug: 'milestones', label: 'Jalons' }, { slug: 'agents', label: 'Agents' }, { slug: 'executions', label: 'Exécutions' }, { slug: 'metrics', label: 'Mesures' }, { slug: 'settings', label: 'Réglages' }];
+const MORE = [{ slug: 'milestones', get label() { return tr('Jalons'); } }, { slug: 'agents', get label() { return tr('Agents'); } }, { slug: 'executions', get label() { return tr('Exécutions'); } }, { slug: 'metrics', get label() { return tr('Mesures'); } }, { slug: 'settings', get label() { return tr('Réglages'); } }];
 
 export default function ProjectLayout({ children }: { children: ReactNode }) {
   const { id } = useParams<{ id: string }>();
@@ -30,15 +30,15 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
     <Loaded data={context} error={error} reload={reload}>
       {(value) => (
         <ProjectContext value={value}>
-          <Breadcrumb aria-label="Fil d’Ariane" className="mb-3">
-            <BreadcrumbItem href="/projects">Projets</BreadcrumbItem>
+          <Breadcrumb aria-label={tr('Fil d’Ariane')} className="mb-3">
+            <BreadcrumbItem href="/projects">{tr('Projets')}</BreadcrumbItem>
             <BreadcrumbItem current>{value.project.name}</BreadcrumbItem>
           </Breadcrumb>
           <header className="mb-4 flex flex-wrap items-center gap-3">
             <h1 className="min-w-0 break-words text-title-1-semibold">{value.project.name}</h1>
             <StatusChip status={value.project.status} />
           </header>
-          <motion.nav layoutScroll aria-label="Pages du projet" className="mb-6 overflow-x-auto border-b border-separator-border">
+          <motion.nav layoutScroll aria-label={tr('Pages du projet')} className="mb-6 overflow-x-auto border-b border-separator-border">
             <ul className="flex gap-1">
               {[...TABS, ...MORE.filter(({ slug }) => isOpen(slug))].map(({ slug, label }) => {
                 const href = hrefOf(slug);
@@ -60,7 +60,7 @@ export default function ProjectLayout({ children }: { children: ReactNode }) {
                 );
               })}
               <li>
-                <MoreMenu label="Plus" items={MORE.map(({ slug, label }) => ({ href: hrefOf(slug), label, current: isOpen(slug) }))} />
+                <MoreMenu label={tr('Plus')} items={MORE.map(({ slug, label }) => ({ href: hrefOf(slug), label, current: isOpen(slug) }))} />
               </li>
             </ul>
           </motion.nav>

@@ -6,6 +6,8 @@ use std::{
 
 use serde::Deserialize;
 
+use crate::words::say;
+
 #[derive(Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Item {
@@ -33,14 +35,15 @@ const MOST: usize = 3;
 impl Item {
     fn alert_title(&self) -> Option<String> {
         let task = format!("T-{}", self.task_number.unwrap_or_default());
+        let title = &self.title;
         Some(match self.kind.as_str() {
-            "command" => format!("{task} : l’agent attend ton accord"),
-            "review" => format!("{task} est prête à relire"),
-            "blocked" => format!("{task} est bloquée"),
-            "silent" => format!("{task} : aucun signe de l’agent"),
-            "held" => format!("{} est en pause", self.title),
-            "question" => self.title.clone(),
-            "approval" => format!("À approuver : {}", self.title),
+            "command" => say!("{task} : l’agent attend ton accord", "{task}: the agent is waiting for your approval"),
+            "review" => say!("{task} est prête à relire", "{task} is ready to review"),
+            "blocked" => say!("{task} est bloquée", "{task} is blocked"),
+            "silent" => say!("{task} : aucun signe de l’agent", "{task}: no sign from the agent"),
+            "held" => say!("{title} est en pause", "{title} is paused"),
+            "question" => title.clone(),
+            "approval" => say!("À approuver : {title}", "To approve: {title}"),
             _ => return None,
         })
     }
@@ -77,7 +80,8 @@ impl Alerts {
         };
         let alerts = if fresh.len() > MOST {
             let all: Vec<&str> = fresh.iter().map(|(_, title, _)| title.as_str()).collect();
-            vec![Alert { title: format!("{} choses t’attendent dans Atlas", fresh.len()), body: short(all.join("\n")), path: "/".into() }]
+            let n = fresh.len();
+            vec![Alert { title: say!("{n} choses t’attendent dans Atlas", "{n} things are waiting for you in Atlas"), body: short(all.join("\n")), path: "/".into() }]
         } else {
             fresh
                 .iter()

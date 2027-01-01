@@ -1,5 +1,5 @@
 'use client';
-import { DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentContent, type DocumentDetail, type DocumentType, isActive } from '@atlas/shared';
+import { DOCUMENT_LABELS, DOCUMENT_TYPES, type DocumentContent, type DocumentDetail, type DocumentType, isActive, tr } from '@atlas/shared';
 import { RiEditLine, RiQuillPenLine } from '@remixicon/react';
 import { notFound, useParams } from 'next/navigation';
 import { useState } from 'react';
@@ -30,19 +30,19 @@ function DraftForm({ path, exists, close, onStarted }: { path: string; exists: b
         close();
       })}
     >
-      <ModalHeader title={exists ? 'Faire réviser par Atlas' : 'Faire rédiger par Atlas'} description="Atlas s’appuie sur ce que tu as confirmé et sur les documents approuvés. Compte environ une à deux minutes." closeLabel="Fermer" />
+      <ModalHeader title={exists ? tr('Faire réviser par Atlas') : tr('Faire rédiger par Atlas')} description={tr('Atlas s’appuie sur ce que tu as confirmé et sur les documents approuvés. Compte environ une à deux minutes.')} closeLabel={tr('Fermer')} />
       <ModalBody>
         <div className="flex flex-col gap-4 pb-2">
-          <Textarea label="Consignes" hint="Facultatif : ce qu’il faut ajouter, corriger ou éviter." rows={4} maxLength={5000} value={instructions} onChange={setInstructions} />
+          <Textarea label={tr('Consignes')} hint={tr('Facultatif : ce qu’il faut ajouter, corriger ou éviter.')} rows={4} maxLength={5000} value={instructions} onChange={setInstructions} />
           <FormMessage>{save.message}</FormMessage>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          Lancer la rédaction
+          {tr('Lancer la rédaction')}
         </Button>
       </ModalFooter>
     </form>
@@ -59,7 +59,7 @@ function Version({ path, number, latest, locked, onEdit, onMoved }: { path: stri
       onMoved(next);
       toast(done, { status: 'success' });
     } catch (e) {
-      toast('Action impossible', { status: 'error', description: messageOf(e) });
+      toast(tr('Action impossible'), { status: 'error', description: messageOf(e) });
       throw e;
     }
   };
@@ -71,26 +71,26 @@ function Version({ path, number, latest, locked, onEdit, onMoved }: { path: stri
           <div className="mb-5 flex flex-wrap items-center gap-3 border-b border-separator-border pb-4">
             <DocumentChip status={v.status} />
             <p className="min-w-0 flex-1 basis-56 text-body-2-regular text-text-secondary">
-              {v.source === 'atlas' ? 'Rédigé par Atlas' : 'Écrit par toi'} le {formatDate(v.createdAt)} : {v.changeSummary}
-              {v.approvedAt && ` · approuvé le ${formatDate(v.approvedAt)}`}
+              {tr`${v.source === 'atlas' ? tr('Rédigé par Atlas') : tr('Écrit par toi')} le ${formatDate(v.createdAt)} : ${v.changeSummary}`}
+              {v.approvedAt && tr` · approuvé le ${formatDate(v.approvedAt)}`}
             </p>
             {!locked && (
               <div className="flex flex-wrap gap-2">
                 <Button variant="secondary" size="small" leadingIcon={RiEditLine} onClick={() => onEdit(v.content)}>
-                  {number === latest ? 'Modifier' : 'Repartir de cette version'}
+                  {number === latest ? tr('Modifier') : tr('Repartir de cette version')}
                 </Button>
                 {v.status === 'Draft' && (
-                  <Button size="small" onClick={() => quietly(move('submit', 'Envoyé en relecture'))}>
-                    Envoyer en relecture
+                  <Button size="small" onClick={() => quietly(move('submit', tr('Envoyé en relecture')))}>
+                    {tr('Envoyer en relecture')}
                   </Button>
                 )}
                 {v.status === 'In Review' && (
                   <>
-                    <Button variant="secondary" size="small" onClick={() => quietly(move('return', 'Remis en brouillon'))}>
-                      Remettre en brouillon
+                    <Button variant="secondary" size="small" onClick={() => quietly(move('return', tr('Remis en brouillon')))}>
+                      {tr('Remettre en brouillon')}
                     </Button>
                     <Button size="small" onClick={() => setApproving(true)}>
-                      Approuver
+                      {tr('Approuver')}
                     </Button>
                   </>
                 )}
@@ -107,12 +107,12 @@ function Version({ path, number, latest, locked, onEdit, onMoved }: { path: stri
             isOpen={approving}
             onOpenChange={setApproving}
             variant="default"
-            title={`Approuver la version ${number} ?`}
-            description="Elle devient la référence d’Atlas et ne pourra plus changer. Toute modification créera une nouvelle version."
-            confirmLabel="Approuver"
-            cancelLabel="Annuler"
-            pendingLabel="Approbation…"
-            onConfirm={() => move('approve', 'Document approuvé')}
+            title={tr`Approuver la version ${number} ?`}
+            description={tr('Elle devient la référence d’Atlas et ne pourra plus changer. Toute modification créera une nouvelle version.')}
+            confirmLabel={tr('Approuver')}
+            cancelLabel={tr('Annuler')}
+            pendingLabel={tr('Approbation…')}
+            onConfirm={() => move('approve', tr('Document approuvé'))}
           />
         </>
       )}
@@ -144,23 +144,23 @@ export default function DocumentPage() {
             <div className="mb-4 flex flex-wrap items-center gap-3">
               <h2 className="flex-1 text-title-2-semibold">{DOCUMENT_LABELS[type as DocumentType]}</h2>
               {versions.length > 0 && !editing && (
-                <Select className="w-60" aria-label="Version" selectedKey={String(number)} onSelectionChange={(k) => setShown(Number(k) === latest ? null : Number(k))}>
+                <Select className="w-60" aria-label={tr('Version')} selectedKey={String(number)} onSelectionChange={(k) => setShown(Number(k) === latest ? null : Number(k))}>
                   {versions.map((v) => (
                     <SelectItem key={v.number} id={String(v.number)}>
-                      {`Version ${v.number} · ${DOCUMENT_STATUS[v.status].label}`}
+                      {tr`Version ${v.number} · ${DOCUMENT_STATUS[v.status].label}`}
                     </SelectItem>
                   ))}
                 </Select>
               )}
               {!locked && !editing && (
                 <Button variant={latest ? 'secondary' : 'primary'} leadingIcon={RiQuillPenLine} onClick={() => setDrafting(true)}>
-                  {latest ? 'Faire réviser par Atlas' : 'Faire rédiger par Atlas'}
+                  {latest ? tr('Faire réviser par Atlas') : tr('Faire rédiger par Atlas')}
                 </Button>
               )}
             </div>
             {run && !editing && (
               <div className="mb-4">
-                <RunState run={run} busy="Atlas rédige. Tu peux quitter cette page." onChange={detail.reload} />
+                <RunState run={run} busy={tr('Atlas rédige. Tu peux quitter cette page.')} onChange={detail.reload} />
               </div>
             )}
             <Panel>
@@ -182,10 +182,10 @@ export default function DocumentPage() {
                 <Version key={number} path={path} number={number} latest={latest} locked={locked} onEdit={(content) => setEditing({ content, base: latest, restoring: number !== latest })} onMoved={detail.setData} />
               ) : (
                 <div className="flex flex-col items-start gap-4">
-                  <p className="text-body-regular text-text-secondary">Ce document n’existe pas encore. Atlas peut le rédiger à partir de tes décisions confirmées, ou tu peux l’écrire toi-même.</p>
+                  <p className="text-body-regular text-text-secondary">{tr('Ce document n’existe pas encore. Atlas peut le rédiger à partir de tes décisions confirmées, ou tu peux l’écrire toi-même.')}</p>
                   {!locked && (
                     <Button variant="secondary" leadingIcon={RiEditLine} onClick={() => setEditing({ content: '', base: 0, restoring: false })}>
-                      Écrire moi-même
+                      {tr('Écrire moi-même')}
                     </Button>
                   )}
                 </div>

@@ -1,5 +1,5 @@
 'use client';
-import { type Releases, type SettingsDocument, t } from '@atlas/shared';
+import { type Releases, type SettingsDocument, tr } from '@atlas/shared';
 import { useEffect, useState } from 'react';
 import { Panel } from '@/components/atlas/ui';
 import { Button, ButtonLink } from '@/components/base/buttons/button';
@@ -12,7 +12,7 @@ import { useLive } from '@/lib/live';
 const LATER = 'atlas:later-version';
 const open = (r: Releases) => (
   <ButtonLink href={r.latest!.url} target="_blank" rel="noreferrer" size="small">
-    {t('Voir et télécharger')}
+    {tr('Voir et télécharger')}
   </ButtonLink>
 );
 
@@ -49,19 +49,19 @@ export function ReleaseNotice({ className }: { className?: string }) {
   if (!releases?.repository || allowed === undefined) return null;
   if (allowed === null)
     return (
-      <Panel title={t('Être prévenu des nouvelles versions ?')} className={className}>
-        <p className="mb-4 text-body-regular text-text-secondary">{t('Une fois par jour, Atlas demanderait à GitHub le numéro de la dernière version. Il n’envoie rien sur toi ni sur tes projets, et n’installe rien tout seul.')}</p>
+      <Panel title={tr('Être prévenu des nouvelles versions ?')} className={className}>
+        <p className="mb-4 text-body-regular text-text-secondary">{tr('Une fois par jour, Atlas demanderait à GitHub le numéro de la dernière version. Il n’envoie rien sur toi ni sur tes projets, et n’installe rien tout seul.')}</p>
         <div className="flex flex-wrap gap-2">
-          <Button size="small" disabled={busy} onClick={() => void allow(true)}>{t('Oui, me prévenir')}</Button>
-          <Button size="small" variant="secondary" disabled={busy} onClick={() => void allow(false)}>{t('Non merci')}</Button>
+          <Button size="small" disabled={busy} onClick={() => void allow(true)}>{tr('Oui, me prévenir')}</Button>
+          <Button size="small" variant="secondary" disabled={busy} onClick={() => void allow(false)}>{tr('Non merci')}</Button>
         </div>
       </Panel>
     );
   const { latest } = releases;
   if (!latest || later === '' || later === latest.version) return null;
   return (
-    <Panel title={t`Atlas ${latest.version} est disponible`} className={className}>
-      <p className="mb-4 text-body-regular text-text-secondary">{t`Tu utilises la version ${releases.version}. Télécharge l’installeur et lance-le : tes projets et tes réglages restent.`}</p>
+    <Panel title={tr`Atlas ${latest.version} est disponible`} className={className}>
+      <p className="mb-4 text-body-regular text-text-secondary">{tr`Tu utilises la version ${releases.version}. Télécharge l’installeur et lance-le : tes projets et tes réglages restent.`}</p>
       <div className="flex flex-wrap gap-2">
         {open(releases)}
         <Button
@@ -72,7 +72,7 @@ export function ReleaseNotice({ className }: { className?: string }) {
             setLater(latest.version);
           }}
         >
-          {t('Plus tard')}
+          {tr('Plus tard')}
         </Button>
       </div>
     </Panel>
@@ -84,20 +84,20 @@ export function ReleasePanel({ onChange }: { onChange: () => unknown }) {
   const { releases, allowed, busy, allow, check } = useReleases(onChange);
   if (!releases?.repository || allowed === undefined) return null;
   return (
-    <Panel title={t('Nouvelles versions')}>
-      <p className="mb-4 text-body-regular text-text-secondary">{t`Tu utilises Atlas ${releases.version}. Une fois par jour, Atlas peut demander à GitHub s’il y en a une plus récente. Il n’envoie rien sur toi ni sur tes projets, et n’installe rien tout seul.`}</p>
+    <Panel title={tr('Nouvelles versions')}>
+      <p className="mb-4 text-body-regular text-text-secondary">{tr`Tu utilises Atlas ${releases.version}. Une fois par jour, Atlas peut demander à GitHub s’il y en a une plus récente. Il n’envoie rien sur toi ni sur tes projets, et n’installe rien tout seul.`}</p>
       <div className="flex max-w-xl flex-col items-start gap-4">
         <Switch isSelected={allowed === true} isDisabled={busy} onChange={(on) => void allow(on)}>
-          {t('Me prévenir quand une nouvelle version est disponible')}
+          {tr('Me prévenir quand une nouvelle version est disponible')}
         </Switch>
         {allowed && (
           <>
             <p role="status" className="text-body-regular">
-              {releases.latest ? t`Atlas ${releases.latest.version} est disponible.` : (releases.error ?? (releases.checkedAt ? t`Tu as la dernière version. Vérifié le ${formatDate(releases.checkedAt)}.` : t('Pas encore vérifié.')))}
+              {releases.latest ? tr`Atlas ${releases.latest.version} est disponible.` : (releases.error ?? (releases.checkedAt ? tr`Tu as la dernière version. Vérifié le ${formatDate(releases.checkedAt)}.` : tr('Pas encore vérifié.')))}
             </p>
             <div className="flex flex-wrap gap-2">
               {releases.latest && open(releases)}
-              <Button size="small" variant="secondary" disabled={busy} onClick={() => void check()}>{t('Vérifier maintenant')}</Button>
+              <Button size="small" variant="secondary" disabled={busy} onClick={() => void check()}>{tr('Vérifier maintenant')}</Button>
             </div>
           </>
         )}

@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import path from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 const here = import.meta.dirname;
 const root = path.resolve(here, '..');
@@ -150,7 +151,8 @@ execFileSync('cargo', ['build', '--release', '--locked'], { cwd: shell, env: { .
 cpSync(path.join(target, 'release/atlas.exe'), program);
 refusePerson(program, readFileSync(program, 'latin1'));
 const { electron, ...known } = config;
-writeFileSync(path.join(app, 'config.json'), JSON.stringify({ ...known, version }));
+const { FIRST_LANGUAGE } = await import(pathToFileURL(path.join(root, 'packages/shared/dist/i18n.js')));
+writeFileSync(path.join(app, 'config.json'), JSON.stringify({ ...known, version, language: FIRST_LANGUAGE }));
 cpSync(path.join(shell, 'ui/icon.png'), path.join(app, 'icon.png'));
 writeFileSync(path.join(app, 'LICENSES.txt'), licences());
 
@@ -159,7 +161,7 @@ if (installer) {
   const tools = path.join(here, 'out/cache/nsis-3.11');
   if (!existsSync(tools)) unzip(await download(NSIS), path.dirname(tools));
   const setup = path.join(out, `${config.name.replaceAll(' ', '-')}-Setup-${version}.exe`);
-  const values = { NAME: config.name, ID: config.id, ELECTRON: electron, VERSION: version, APP: app, OUT: setup, ICON: path.join(shell, 'icons/icon.ico') };
+  const values = { NAME: config.name, ID: config.id, ELECTRON: electron, VERSION: version, APP: app, OUT: setup, ICON: path.join(shell, 'icons/icon.ico'), LANGUAGE: FIRST_LANGUAGE };
   execFileSync(path.join(tools, 'makensis.exe'), ['-V2', '-INPUTCHARSET', 'UTF8', ...Object.entries(values).map(([k, v]) => `-D${k}=${v}`), path.join(here, 'installer.nsi')], { stdio: 'inherit' });
   say(`${setup} (${Math.round(statSync(setup).size / 1e6)} MB)`);
 } else say(app);

@@ -1,3 +1,4 @@
+import { tr } from '@atlas/shared';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 
@@ -7,7 +8,7 @@ export const Markdown = ({ children }: { children: string }) => (
     <ReactMarkdown
       remarkPlugins={[remarkGfm]}
       components={{
-        img: ({ alt }) => <span className="text-text-secondary">[image non chargée{alt && ` : ${alt}`}]</span>,
+        img: ({ alt }) => <span className="text-text-secondary">{tr('[image non chargée')}{alt && `${tr(' : ')}${alt}`}]</span>,
         a: ({ href, children }) => (
           <a href={href} target="_blank" rel="noopener noreferrer">
             {children}

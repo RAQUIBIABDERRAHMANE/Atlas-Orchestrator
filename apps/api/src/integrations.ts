@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import path from 'node:path';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type ChangedFile, type CheckRun, integrateSchema, type Integration, type Project, undoSchema } from '@atlas/shared';
+import { type ChangedFile, type CheckRun, integrateSchema, type Integration, later, type Project, tr, undoSchema } from '@atlas/shared';
 import type { z } from 'zod';
 import { Audit } from './audit.js';
 import { Checks } from './checks.js';
@@ -40,9 +40,9 @@ interface Remote {
 
 const PUSH_MS = 5 * 60_000;
 const refs = (numbers: number[]) => numbers.map((n) => `T-${n}`).join(', ');
-const few = (files: string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? ` et ${files.length - 5} autres` : ''}`;
+const few = (files: string[]) => `${files.slice(0, 5).join(', ')}${files.length > 5 ? tr` et ${files.length - 5} autres` : ''}`;
 const FAILED = new Set(['Failed', 'Timed Out']);
-const MOVED = 'Quelque chose a changé depuis l’affichage. Relis la carte, puis confirme de nouveau.';
+const MOVED = later('Quelque chose a changé depuis l’affichage. Relis la carte, puis confirme de nouveau.');
 
 /** « owner/name » when this address is on GitHub, whatever its form. A name or token inside it is left out. */
 export function onGitHub(address: string): string | null {
@@ -113,12 +113,12 @@ export class Integrations {
     const landed = base ? await this.landed(project, place, base) : [];
     const built = base ? await this.build(project, place, base, landed) : null;
     const remote = branch && base ? await this.remote(place, branch) : null;
-    const clean = !now.files.length ? null : `Ton dossier contient ${now.files.length > 1 ? `${now.files.length} fichiers modifiés` : 'un fichier modifié'} et pas encore enregistré${now.files.length > 1 ? 's' : ''} (${few(now.files.map((f) => f.path))}). Pour fusionner, enregistre-les dans un commit ou annule-les d’abord.`;
-    const elsewhere = branch && now.branch !== branch ? `Ton dossier est sur ${now.branch ? `la branche ${now.branch}` : 'aucune branche'}, alors que ce travail part de ${branch}. Pour fusionner, reviens d’abord sur ${branch}.` : null;
+    const clean = !now.files.length ? null : tr`Ton dossier contient ${now.files.length > 1 ? tr`${now.files.length} fichiers modifiés` : tr('un fichier modifié')} et pas encore enregistré${now.files.length > 1 ? 's' : ''} (${few(now.files.map((f) => f.path))}). Pour fusionner, enregistre-les dans un commit ou annule-les d’abord.`;
+    const elsewhere = branch && now.branch !== branch ? tr`Ton dossier est sur ${now.branch ? tr`la branche ${now.branch}` : tr('aucune branche')}, alors que ce travail part de ${branch}. Pour fusionner, reviens d’abord sur ${branch}.` : null;
     const blocker =
-      project.status === 'Archived' ? 'Ce projet est archivé.'
-      : !branch ? 'Aucune branche n’est ouverte dans le dossier du projet. Reviens d’abord sur ta branche.'
-      : !base ? `La branche ${branch} n’existe plus dans le dépôt.`
+      project.status === 'Archived' ? tr('Ce projet est archivé.')
+      : !branch ? tr('Aucune branche n’est ouverte dans le dossier du projet. Reviens d’abord sur ta branche.')
+      : !base ? tr`La branche ${branch} n’existe plus dans le dépôt.`
       : (elsewhere ?? clean);
     const tasks = built?.tasks ?? [];
     const state: Integration = {
@@ -176,26 +176,26 @@ export class Integrations {
     let files = await tree(base);
     for (const { problem, ...a } of all.filter((x) => outside.has(x.commit))) {
       const put = (reason: string) => aside.push({ number: a.number, title: a.title, reason });
-      const bad = project.checks.filter((_, i) => FAILED.has(a.runs[i]?.status ?? '')).map((c) => `« ${c.name} »`);
+      const bad = project.checks.filter((_, i) => FAILED.has(a.runs[i]?.status ?? '')).map((c) => tr`« ${c.name} »`);
       if (bad.length) {
         failed.push(a);
-        put(`La vérification ${bad.join(', ')} a échoué sur ce travail. Rouvre la tâche pour la faire corriger.`);
+        put(tr`La vérification ${bad.join(', ')} a échoué sur ce travail. Rouvre la tâche pour la faire corriger.`);
         continue;
       }
       const carries = await this.combined.carried(project.id, place.repo, a.commit, a.id);
       if (carries.length) {
-        put(`Ce travail est construit sur ${refs(carries)}, que tu n’as pas encore accepté.`);
+        put(tr`Ce travail est construit sur ${refs(carries)}, que tu n’as pas encore accepté.`);
         continue;
       }
       const under: number[] = [];
       for (const f of failed) if (await contains(place, a.commit, f.commit)) under.push(f.number);
       if (under.length) {
-        put(`Ce travail est construit sur ${refs(under)}, dont une vérification a échoué.`);
+        put(tr`Ce travail est construit sur ${refs(under)}, dont une vérification a échoué.`);
         continue;
       }
-      const joined = await join(place, head, a.commit, `T-${a.number} : ${a.title}\n\nRéuni par Atlas.\n`, { at: await madeAt(a.commit), known: await this.known(place, head, a.commit, landed) });
+      const joined = await join(place, head, a.commit, tr`T-${a.number} : ${a.title}\n\nRéuni par Atlas.\n`, { at: await madeAt(a.commit), known: await this.known(place, head, a.commit, landed) });
       if ('conflicts' in joined) {
-        put(problem ?? `Il contredit ta branche ou un autre travail, dans : ${few(joined.conflicts)}.`);
+        put(problem ?? tr`Il contredit ta branche ou un autre travail, dans : ${few(joined.conflicts)}.`);
         continue;
       }
       const after = await tree(joined.commit);
@@ -257,12 +257,12 @@ export class Integrations {
       if (this.going.get(project.id) === r.id) continue;
       const tip = r.kind === 'pull' ? null : (await git(place, ['rev-parse', '--verify', '--quiet', `refs/heads/${r.branch}`], { accept: [1] })).trim();
       if (tip && tip === r.to_commit) this.close(project, r.id as string, null);
-      else this.close(project, r.id as string, 'Atlas s’est arrêté avant la fin.');
+      else this.close(project, r.id as string, tr('Atlas s’est arrêté avant la fin.'));
     }
   }
 
   private begin(project: Project, row: { kind: 'merge' | 'undo' | 'pull'; branch: string; remote?: string; url?: string; from: string | null; to: string; tasks: number[] }): string {
-    if (this.going.has(project.id)) throw new ConflictException('Une fusion ou un envoi est déjà en cours dans ce projet.');
+    if (this.going.has(project.id)) throw new ConflictException(tr('Une fusion ou un envoi est déjà en cours dans ce projet.'));
     const id = randomUUID();
     this.db.sql
       .prepare('INSERT INTO integrations (id, project_id, repository_path, kind, branch, remote, url, from_commit, to_commit, tasks, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
@@ -286,9 +286,9 @@ export class Integrations {
     if (error) return;
     const work = (JSON.parse(r.tasks as string) as number[]).map((n) => `T-${n}`).join(', ');
     this.updates.say(project.id, `integration:${id}`, {
-      merge: `J’ai fusionné ${work} dans **${r.branch}**, comme tu l’as demandé. Rien n’est envoyé ailleurs. Tant que tu n’ajoutes rien après, tu peux l’annuler depuis la page Git du projet.`,
-      undo: `J’ai annulé la dernière fusion : **${r.branch}** est revenue comme avant. Le travail de ${work} est intact et attend de nouveau.`,
-      pull: `J’ai envoyé ${work} sur GitHub, dans la branche **${r.branch}**. Ta branche n’a pas bougé. [Ouvre la demande sur GitHub](${r.url}) pour la relire et la créer.`,
+      merge: tr`J’ai fusionné ${work} dans **${r.branch}**, comme tu l’as demandé. Rien n’est envoyé ailleurs. Tant que tu n’ajoutes rien après, tu peux l’annuler depuis la page Git du projet.`,
+      undo: tr`J’ai annulé la dernière fusion : **${r.branch}** est revenue comme avant. Le travail de ${work} est intact et attend de nouveau.`,
+      pull: tr`J’ai envoyé ${work} sur GitHub, dans la branche **${r.branch}**. Ta branche n’a pas bougé. [Ouvre la demande sur GitHub](${r.url}) pour la relire et la créer.`,
     }[r.kind as 'merge']);
   }
 
@@ -307,12 +307,12 @@ export class Integrations {
   }
 
   private async confirmed(project: Project, seen: Seen) {
-    if (project.repositoryState !== 'git') throw new ConflictException('Le dossier du projet n’est pas un dépôt Git.');
+    if (project.repositoryState !== 'git') throw new ConflictException(tr('Le dossier du projet n’est pas un dépôt Git.'));
     const found = await this.look(project).catch((error: unknown) => {
       throw error instanceof GitProblem ? new ConflictException(error.message) : error;
     });
-    if (found.state.base !== seen.base || found.state.seal !== seen.seal) throw new ConflictException(MOVED);
-    if (!found.built?.tasks.length) throw new ConflictException('Aucun travail accepté n’attend.');
+    if (found.state.base !== seen.base || found.state.seal !== seen.seal) throw new ConflictException(tr(MOVED));
+    if (!found.built?.tasks.length) throw new ConflictException(tr('Aucun travail accepté n’attend.'));
     return { ...found, built: found.built, numbers: found.built.tasks.map((t) => t.number) };
   }
 
@@ -338,7 +338,7 @@ export class Integrations {
     const project = this.projects.getOpen(projectId);
     return this.combined.inTurn(project, async () => {
       const { undo } = await this.state(projectId);
-      if (undo?.id !== wanted) throw new ConflictException('Cette fusion ne peut plus être annulée : quelque chose a été ajouté après, ou elle a déjà été partagée.');
+      if (undo?.id !== wanted) throw new ConflictException(tr('Cette fusion ne peut plus être annulée : quelque chose a été ajouté après, ou elle a déjà été partagée.'));
       if (undo.blocker) throw new ConflictException(undo.blocker);
       const m = this.db.sql.prepare('SELECT * FROM integrations WHERE id = ?').get(wanted) as Row;
       const id = this.begin(project, { kind: 'undo', branch: undo.branch, from: m.to_commit as string, to: m.from_commit as string, tasks: undo.tasks });
@@ -353,7 +353,7 @@ export class Integrations {
     const project = this.projects.getOpen(projectId);
     const { url, id, send } = await this.combined.inTurn(project, async () => {
       const { state, built, remote, place, numbers, landed } = await this.confirmed(project, seen);
-      if (!remote) throw new ConflictException('Ce projet n’est pas relié à GitHub.');
+      if (!remote) throw new ConflictException(tr('Ce projet n’est pas relié à GitHub.'));
       const { branch, from } = await this.name(project, place, remote, built.head, landed);
       const url = page(remote, branch, project, built, state);
       const id = this.begin(project, { kind: 'pull', branch, remote: remote.name, url, from, to: built.head, tasks: numbers });
@@ -394,25 +394,25 @@ export class Integrations {
 function inTheWay(message: string): string | null {
   if (!/would be overwritten by merge/.test(message)) return null;
   const files = message.split('\n').filter((l) => l.startsWith('\t')).map((l) => l.trim());
-  return `Ces fichiers de ton dossier ne sont pas dans Git et seraient remplacés : ${few(files)}. Déplace-les, puis recommence. Rien n’a été changé.`;
+  return tr`Ces fichiers de ton dossier ne sont pas dans Git et seraient remplacés : ${few(files)}. Déplace-les, puis recommence. Rien n’a été changé.`;
 }
 function refusedBy(message: string): string {
-  if (/could not read Username|Authentication failed|Permission denied|terminal prompts disabled|\b403\b|\b401\b/i.test(message)) return 'GitHub a refusé l’accès. Connecte Git à ton compte GitHub une fois (par exemple avec « git push » dans un terminal), puis recommence. Rien n’a été envoyé.';
-  if (/Repository not found|does not exist|\b404\b/i.test(message)) return 'GitHub ne trouve pas ce dépôt, ou ton compte n’y a pas accès. Rien n’a été envoyé.';
-  if (/Could not resolve host|unable to access|timed out|connection/i.test(message)) return 'GitHub ne répond pas. Vérifie ta connexion, puis recommence.';
+  if (/could not read Username|Authentication failed|Permission denied|terminal prompts disabled|\b403\b|\b401\b/i.test(message)) return tr('GitHub a refusé l’accès. Connecte Git à ton compte GitHub une fois (par exemple avec « git push » dans un terminal), puis recommence. Rien n’a été envoyé.');
+  if (/Repository not found|does not exist|\b404\b/i.test(message)) return tr('GitHub ne trouve pas ce dépôt, ou ton compte n’y a pas accès. Rien n’a été envoyé.');
+  if (/Could not resolve host|unable to access|timed out|connection/i.test(message)) return tr('GitHub ne répond pas. Vérifie ta connexion, puis recommence.');
   return message;
 }
 
 /** GitHub's own page to create a request, already filled in. It takes a long address, but not an endless one. */
 function page(remote: Remote, branch: string, project: Project, built: Built, state: Integration): string {
   const one = built.tasks.length === 1 ? built.tasks[0]! : null;
-  const title = one ? `T-${one.number} : ${one.title}` : `${project.name} : ${built.tasks.length} tâches`;
+  const title = one ? `T-${one.number} : ${one.title}` : tr`${project.name} : ${built.tasks.length} tâches`;
   const passed = project.checks.map((c, i) => ({ name: c.name, all: built.tasks.every((t) => t.runs[i]?.status === 'Passed') })).filter((c) => c.all).map((c) => c.name);
   const lines = [
     ...built.tasks.map((t) => `- T-${t.number} : ${t.title}`),
     '',
-    ...(passed.length ? [`Vérifications réussies ${state.verified ? 'sur l’ensemble' : 'sur chaque tâche'} : ${passed.join(', ')}.`] : []),
-    `${state.files.length} fichier${state.files.length > 1 ? 's' : ''} modifié${state.files.length > 1 ? 's' : ''}. Préparé avec Atlas.`,
+    ...(passed.length ? [tr`Vérifications réussies ${state.verified ? tr('sur l’ensemble') : tr('sur chaque tâche')} : ${passed.join(', ')}.`] : []),
+    tr`${state.files.length} {0|fichier modifié|fichiers modifiés}. Préparé avec Atlas.`,
   ];
   const whole = (n: number) => {
     const body = n < lines.length ? [...lines.slice(0, n), '- …'] : lines;

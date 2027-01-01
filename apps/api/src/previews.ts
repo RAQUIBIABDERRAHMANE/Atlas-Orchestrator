@@ -3,7 +3,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import type { AddressInfo } from 'node:net';
 import path from 'node:path';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type PreviewState, type Project, startPreviewSchema, t, type Task } from '@atlas/shared';
+import { type PreviewState, type Project, startPreviewSchema, tr, type Task } from '@atlas/shared';
 import type { z } from 'zod';
 import { Checks } from './checks.js';
 import { Database } from './database.js';
@@ -134,13 +134,13 @@ export class Previews implements OnModuleDestroy {
   }
   private nothing = (project: Project) =>
     project.preview.folder
-      ? t`Le dossier « ${project.preview.folder} » ne contient pas de page index.html. Corrige-le dans les réglages du projet.`
-      : t('La construction a réussi, mais Atlas ne trouve pas de page index.html. Indique le dossier du site dans les réglages du projet. Un site qui a besoin de son propre serveur ne peut pas encore être montré ici.');
+      ? tr`Le dossier « ${project.preview.folder} » ne contient pas de page index.html. Corrige-le dans les réglages du projet.`
+      : tr('La construction a réussi, mais Atlas ne trouve pas de page index.html. Indique le dossier du site dans les réglages du projet. Un site qui a besoin de son propre serveur ne peut pas encore être montré ici.');
 
   async start(taskId: string, { commit }: z.output<typeof startPreviewSchema>): Promise<PreviewState> {
     const { task, project, w } = this.find(taskId);
     const blocker = this.checks.unavailable(task, project);
-    if (blocker || !w) throw new ConflictException(blocker ?? t('Cette tâche n’a pas de copie de travail.'));
+    if (blocker || !w) throw new ConflictException(blocker ?? tr('Cette tâche n’a pas de copie de travail.'));
     const unclean = await this.checks.unclean(w, commit);
     if (unclean) throw new ConflictException(unclean);
     const command = this.command(project, w);
@@ -186,7 +186,7 @@ export class Previews implements OnModuleDestroy {
     const server = createServer((req, res) => {
       if (!this.current(taskId, { workspaceId: w.id, attempts })) {
         void this.close(taskId);
-        return say(res, 410, t('Cet aperçu est fermé. Reviens à Atlas pour le rouvrir.'));
+        return say(res, 410, tr('Cet aperçu est fermé. Reviens à Atlas pour le rouvrir.'));
       }
       answer(root, host, req, res);
     });

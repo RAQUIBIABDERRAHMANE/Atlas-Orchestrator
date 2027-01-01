@@ -196,3 +196,10 @@
 - **Its own installer** (NSIS, zlib licence). The usual folder of Tauri would be `%LOCALAPPDATA%\Atlas`, where the data are: programs go to `%LOCALAPPDATA%\Programs\Atlas`, or where the version before was. Only files that the installer brought are ever deleted.
 - **The licences of the Rust parts** are in `LICENSES.txt`, beside the program.
 - **The test drives the real application** through the debugging port of WebView2, which only the trial version opens.
+
+## 2027-01-01 — English, new versions, usage, website preview (asked by the owner)
+- **The French text is the key.** The code keeps its French texts, inside `tr()`, and one file holds their English. A text without a translation would show in French: a test lists every missing and every unused one. No library is needed.
+- **The language is a setting of Atlas,** not of each browser: the alerts, the island and the agents' reports follow it. A record keeps the language in which it was written. Agents answer in the chat in the language of the message, and write documents in the language of the project.
+- **A notice, not an update.** Once a day, and only after the owner agreed, Atlas reads the public page of the latest release on GitHub. It sends nothing but that request, and the owner downloads and installs.
+- **Usage is what the agents report** at the end of a session. A session stopped before its end reports nothing, and the page says how many did.
+- **The preview is a build of the exact commit under review,** in the sandbox of the checks, served at an address of its own on this PC, as files only: nothing runs on the server side, and Atlas refuses requests that come from it. Only websites made of files for now.

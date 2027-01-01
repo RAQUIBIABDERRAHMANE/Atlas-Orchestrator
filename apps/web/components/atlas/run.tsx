@@ -1,5 +1,5 @@
 'use client';
-import { isActive, modelLabel, type Run, type Source } from '@atlas/shared';
+import { isActive, modelLabel, type Run, type Source, tr } from '@atlas/shared';
 import { RiErrorWarningLine, RiStopCircleLine } from '@remixicon/react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/base/buttons/button';
@@ -27,7 +27,7 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
       await api('POST', `/runs/${run.id}/${action}`);
       await onChange();
     } catch (e) {
-      toast('Action impossible', { status: 'error', description: messageOf(e) });
+      toast(tr('Action impossible'), { status: 'error', description: messageOf(e) });
     } finally {
       setPending(false);
     }
@@ -39,7 +39,7 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
         <span className="agent-progress-loading-text">{run.status === 'Queued' ? RUN_STATUS.Queued : busy}</span>
         {run.startedAt && <Elapsed since={run.startedAt} />}
         <Button variant="secondary" size="xs" leadingIcon={RiStopCircleLine} disabled={pending} onClick={() => void act('cancel')}>
-          Arrêter
+          {tr('Arrêter')}
         </Button>
       </div>
     );
@@ -51,13 +51,13 @@ export function RunState({ run, busy, onChange }: { run: Run; busy: string; onCh
         <strong className="text-body-medium">{RUN_STATUS[run.status]}.</strong> {run.error}
       </p>
       <Button variant="secondary" size="small" disabled={pending} onClick={() => void act('retry')}>
-        Relancer
+        {tr('Relancer')}
       </Button>
     </div>
   );
 }
 
-export const SOURCE: Record<Source['origin'], string> = { document: 'Document', skill: 'Compétence', file: 'Fichier' };
+export const SOURCE: Record<Source['origin'], string> = { get document() { return tr('Document'); }, get skill() { return tr('Compétence'); }, get file() { return tr('Fichier'); } };
 
 /** Model, notices and sources behind something Atlas wrote. */
 export function RunDetails({ run }: { run: Run }) {
@@ -70,16 +70,16 @@ export function RunDetails({ run }: { run: Run }) {
       ))}
       <details>
         <summary className="w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-          {run.sources.length ? `${run.sources.length} source${run.sources.length > 1 ? 's' : ''} transmise${run.sources.length > 1 ? 's' : ''}` : 'Aucune source transmise'}
+          {run.sources.length ? tr`${run.sources.length} {0|source transmise|sources transmises}` : tr('Aucune source transmise')}
         </summary>
         <ul className="mt-1 flex flex-col gap-0.5">
           {run.sources.map((s, i) => (
             <li key={i} className="break-all">
-              {SOURCE[s.origin]} : {s.label} <span className="font-mono">({s.checksum.slice(0, 8)})</span>
+              {SOURCE[s.origin]}{tr(' : ')}{s.label} <span className="font-mono">({s.checksum.slice(0, 8)})</span>
             </li>
           ))}
           <li>
-            Modèle utilisé : {run.modelUsed ? modelLabel(run.modelUsed) : 'non indiqué'} ; effort demandé : {EFFORT[run.effortRequested] ?? run.effortRequested}
+            {tr`Modèle utilisé : ${run.modelUsed ? modelLabel(run.modelUsed) : tr('non indiqué')} ; effort demandé : ${EFFORT[run.effortRequested] ?? run.effortRequested}`}
           </li>
         </ul>
       </details>

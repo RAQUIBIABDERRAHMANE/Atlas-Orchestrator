@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { Body, ConflictException, Controller, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Post, Query } from '@nestjs/common';
-import { type AllowedCommand, answerCommandSchema, type CommandRequest, type Project, type Runner } from '@atlas/shared';
+import { type AllowedCommand, answerCommandSchema, type CommandRequest, later, type Project, type Runner, tr } from '@atlas/shared';
 import type { z } from 'zod';
 import type { Answer } from './adapters/types.js';
 import { problemWith } from './adapters/claude-guard.js';
@@ -12,7 +12,7 @@ import { Projects } from './projects.js';
 import { redactLog } from './redact.js';
 
 /** Why a command is allowed: it is one of the project's own checks. The agent may have changed what it runs. */
-export const CHECK = 'vérification du projet';
+export const CHECK = later('vérification du projet');
 export const ATLAS_PORTS = Symbol('ATLAS_PORTS');
 type Row = Record<string, string | number | null>;
 
@@ -45,12 +45,12 @@ export function isSimpleRead(command: string): boolean {
 }
 
 const RISKS: [RegExp, string][] = [
-  [/\b(npm|pnpm|yarn|bun)\s+(-\S+\s+)*(i|ci|install|add|update|upgrade|create|init|exec|dlx)\b|\b(npx|bunx|pnpx)\b|\b(pip3?|pipx|uv|poetry|gem|cargo|composer|go|dotnet)\s+(-\S+\s+)*(install|add|get|sync|update|create|restore)\b|\bpip\b.*\binstall\b/i, 'Installe des bibliothèques depuis Internet. Elles peuvent exécuter leur propre code sur ton PC.'],
-  [/\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b|\bgit\s+(clone|fetch|pull|submodule)\b|https?:\/\/(?!localhost|127\.)/i, 'Utilise Internet.'],
-  [/\b(rm|rmdir|del|rd|remove-item|unlink|shred)\b|\bfind\b.*-delete/i, 'Supprime des fichiers.'],
-  [/\b(npm|pnpm|yarn|bun)\s+(run|test|t|start)\b|\b(node|deno|bun|python3?|py|ruby|php|perl|tsx|ts-node|vitest|jest|mocha|pytest|playwright|make|cargo\s+(run|test|build)|go\s+(run|test)|dotnet\s+(run|test|build))\b|(^|[;&|(]\s*)\.\/|\b(ba|z)?sh\b/i, 'Lance du code que l’agent a pu écrire, avec tes droits.'],
+  [/\b(npm|pnpm|yarn|bun)\s+(-\S+\s+)*(i|ci|install|add|update|upgrade|create|init|exec|dlx)\b|\b(npx|bunx|pnpx)\b|\b(pip3?|pipx|uv|poetry|gem|cargo|composer|go|dotnet)\s+(-\S+\s+)*(install|add|get|sync|update|create|restore)\b|\bpip\b.*\binstall\b/i, later('Installe des bibliothèques depuis Internet. Elles peuvent exécuter leur propre code sur ton PC.')],
+  [/\b(curl|wget|iwr|irm|invoke-webrequest|invoke-restmethod)\b|\bgit\s+(clone|fetch|pull|submodule)\b|https?:\/\/(?!localhost|127\.)/i, later('Utilise Internet.')],
+  [/\b(rm|rmdir|del|rd|remove-item|unlink|shred)\b|\bfind\b.*-delete/i, later('Supprime des fichiers.')],
+  [/\b(npm|pnpm|yarn|bun)\s+(run|test|t|start)\b|\b(node|deno|bun|python3?|py|ruby|php|perl|tsx|ts-node|vitest|jest|mocha|pytest|playwright|make|cargo\s+(run|test|build)|go\s+(run|test)|dotnet\s+(run|test|build))\b|(^|[;&|(]\s*)\.\/|\b(ba|z)?sh\b/i, later('Lance du code que l’agent a pu écrire, avec tes droits.')],
 ];
-export const warningsFor = (command: string) => RISKS.filter(([risk]) => risk.test(command)).map(([, text]) => text);
+export const warningsFor = (command: string) => RISKS.filter(([risk]) => risk.test(command)).map(([, text]) => tr(text));
 
 /** Asks the owner before an agent runs a command, and remembers what they allow for good. An answer comes only from the owner's own page. */
 @Injectable()
@@ -68,12 +68,12 @@ export class Commands {
   /** The answer Atlas already knows; null when only the owner can say. */
   known(project: Project, command: string, cwd: string): (Answer & { why: string }) | null {
     const problem = problemWith(command, { cwd, ports: this.ports.map(String) });
-    if (problem) return { allowed: false, reason: `Refusé par Atlas : ${problem}`, why: problem };
+    if (problem) return { allowed: false, reason: tr`Refusé par Atlas : ${problem}`, why: problem };
     const yes = (why: string) => ({ allowed: true, reason: '', why });
     const text = command.trim();
-    if (isSimpleRead(text)) return yes('simple lecture');
-    if (this.db.sql.prepare('SELECT 1 FROM allowed_commands WHERE project_id = ? AND command = ? AND withdrawn_at IS NULL').get(project.id, text)) return yes('autorisée pour ce projet');
-    if (project.checks.some((c) => c.command.trim() === text)) return yes(CHECK);
+    if (isSimpleRead(text)) return yes(tr('simple lecture'));
+    if (this.db.sql.prepare('SELECT 1 FROM allowed_commands WHERE project_id = ? AND command = ? AND withdrawn_at IS NULL').get(project.id, text)) return yes(tr('autorisée pour ce projet'));
+    if (project.checks.some((c) => c.command.trim() === text)) return yes(tr(CHECK));
     return null;
   }
 
@@ -117,9 +117,9 @@ export class Commands {
     const allowed = answer !== 'refuse';
     const projectId = this.db.transaction(() => {
       const r = this.db.sql.prepare('SELECT c.*, t.number, t.title FROM command_requests c JOIN tasks t ON t.id = c.task_id WHERE c.id = ?').get(id) as Row | undefined;
-      if (!r) throw new NotFoundException("Cette demande n'existe pas.");
-      if (r.status !== 'Waiting' || !this.waiting.has(id)) throw new ConflictException('Cette demande n’attend plus de réponse.');
-      if (answer === 'always' && r.masked) throw new ConflictException('Cette commande semble contenir un mot de passe : autorise-la une fois seulement.');
+      if (!r) throw new NotFoundException(tr("Cette demande n'existe pas."));
+      if (r.status !== 'Waiting' || !this.waiting.has(id)) throw new ConflictException(tr('Cette demande n’attend plus de réponse.'));
+      if (answer === 'always' && r.masked) throw new ConflictException(tr('Cette commande semble contenir un mot de passe : autorise-la une fois seulement.'));
       const now = new Date().toISOString();
       const project = this.projects.getOpen(r.project_id as string);
       this.db.sql.prepare('UPDATE command_requests SET status = ?, remembered = ?, note = ?, answered_at = ? WHERE id = ?').run(allowed ? 'Allowed' : 'Refused', answer === 'always' ? 1 : 0, allowed ? '' : redactLog(note), now, id);
@@ -130,7 +130,7 @@ export class Commands {
       );
       return project.id;
     });
-    this.waiting.get(id)!({ allowed, reason: allowed ? '' : `Refusé par le propriétaire : ${note || 'il ne veut pas de cette commande.'} Ne la relance pas et ne la contourne pas : suis sa consigne ou continue autrement.` });
+    this.waiting.get(id)!({ allowed, reason: allowed ? '' : tr`Refusé par le propriétaire : ${note || tr('il ne veut pas de cette commande.')} Ne la relance pas et ne la contourne pas : suis sa consigne ou continue autrement.` });
     this.waiting.delete(id);
     this.pages.changed();
     return this.list(projectId);
@@ -144,7 +144,7 @@ export class Commands {
   withdraw(id: string): AllowedCommand[] {
     return this.db.transaction(() => {
       const r = this.db.sql.prepare('SELECT * FROM allowed_commands WHERE id = ?').get(id) as Row | undefined;
-      if (!r) throw new NotFoundException("Cette autorisation n'existe pas.");
+      if (!r) throw new NotFoundException(tr("Cette autorisation n'existe pas."));
       if (!r.withdrawn_at) {
         const now = new Date().toISOString();
         this.db.sql.prepare('UPDATE allowed_commands SET withdrawn_at = ? WHERE id = ?').run(now, id);

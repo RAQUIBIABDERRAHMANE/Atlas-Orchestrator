@@ -1,5 +1,5 @@
 'use client';
-import type { AnswerCommand, Attention, CommandRequest, ExecutionPage, RuntimeState } from '@atlas/shared';
+import { type AnswerCommand, type Attention, type CommandRequest, type ExecutionPage, type RuntimeState, tr } from '@atlas/shared';
 import { AnimatePresence, motion } from 'motion/react';
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AGENT_DOT } from '@/components/atlas/agent-name';
@@ -83,10 +83,10 @@ function Command({ request: c, left, done, later }: { request: CommandRequest; l
     }
   };
   return (
-    <section aria-label={`Commande demandée pour T-${c.taskNumber}`} className="p-4.5">
+    <section aria-label={tr`Commande demandée pour T-${c.taskNumber}`} className="p-4.5">
       <Head title={askOf(c)} detail={`T-${c.taskNumber} ${c.taskTitle} · ${c.projectName}`} left={left} />
       <pre className="mt-3 max-h-40 overflow-auto whitespace-pre-wrap break-all rounded-2xl bg-white/8 px-3.5 py-3 font-mono text-body-2-regular text-white">{c.command}</pre>
-      {c.purpose && <p className="mt-2 line-clamp-3 break-words text-body-2-regular text-[#a3aec4]">Selon l’agent : {c.purpose}</p>}
+      {c.purpose && <p className="mt-2 line-clamp-3 break-words text-body-2-regular text-[#a3aec4]">{tr`Selon l’agent : ${c.purpose}`}</p>}
       {c.warnings.map((w) => (
         <p key={w} className="mt-1.5 break-words text-body-2-regular text-amber-200">
           {w}
@@ -95,16 +95,16 @@ function Command({ request: c, left, done, later }: { request: CommandRequest; l
       <Answers error={error}>
         {(asleep) => (
           <>
-            <Action main disabled={asleep || busy} onClick={() => void answer({ answer: 'once' }, 'Commande autorisée')}>
-              Autoriser une fois
+            <Action main disabled={asleep || busy} onClick={() => void answer({ answer: 'once' }, tr('Commande autorisée'))}>
+              {tr('Autoriser une fois')}
             </Action>
             {!c.masked && (
-              <Action disabled={asleep || busy} onClick={() => void answer({ answer: 'always' }, 'Commande toujours autorisée')}>
-                Toujours autoriser
+              <Action disabled={asleep || busy} onClick={() => void answer({ answer: 'always' }, tr('Commande toujours autorisée'))}>
+                {tr('Toujours autoriser')}
               </Action>
             )}
-            <Action disabled={asleep || busy} onClick={() => void answer({ answer: 'refuse' }, 'Commande refusée')}>
-              Refuser
+            <Action disabled={asleep || busy} onClick={() => void answer({ answer: 'refuse' }, tr('Commande refusée'))}>
+              {tr('Refuser')}
             </Action>
             <Action
               className="ms-auto bg-transparent px-2 text-[#a3aec4]"
@@ -114,7 +114,7 @@ function Command({ request: c, left, done, later }: { request: CommandRequest; l
                 later();
               }}
             >
-              Expliquer…
+              {tr('Expliquer…')}
             </Action>
           </>
         )}
@@ -130,7 +130,7 @@ function Item({ item: a, left, done, later }: { item: Attention; left: number; d
     setBusy(true);
     try {
       await api('POST', `/conversations/${a.question!.conversationId}/answers`, { answers: [{ id: a.question!.id, answer }] });
-      done('Réponse envoyée à Atlas');
+      done(tr('Réponse envoyée à Atlas'));
     } catch (e) {
       setError(messageOf(e));
       setBusy(false);
@@ -159,10 +159,10 @@ function Item({ item: a, left, done, later }: { item: Attention; left: number; d
                 later();
               }}
             >
-              {a.question ? 'Répondre autrement…' : 'Ouvrir'}
+              {a.question ? tr('Répondre autrement…') : tr('Ouvrir')}
             </Action>
             <Action className={cx(a.question && 'bg-transparent px-2 text-[#a3aec4]')} disabled={asleep || busy} onClick={later}>
-              Plus tard
+              {tr('Plus tard')}
             </Action>
           </>
         )}
@@ -229,7 +229,7 @@ export function Island() {
           <p role="status" className="flex h-11 items-center gap-3 whitespace-nowrap ps-4 pe-2 text-body-medium text-white">
             <Light on={false} />
             {view.text}
-            {view.path ? <Action className="min-h-7 py-1" onClick={() => (open(view.path!), setNews(null))}>Voir le travail</Action> : <span className="w-2" />}
+            {view.path ? <Action className="min-h-7 py-1" onClick={() => (open(view.path!), setNews(null))}>{tr('Voir le travail')}</Action> : <span className="w-2" />}
           </p>
         );
       default:
@@ -271,7 +271,7 @@ export function Island() {
         ))}
       </ul>
       <button type="button" onClick={() => open('/')} className="mt-1 w-full rounded-xl px-2.5 py-2 text-center text-body-2-medium text-white outline-none transition-colors duration-150 hover:bg-white/10">
-        {list.length ? `Voir ce qui t’attend (${list.length})` : 'Ouvrir Atlas'}
+        {list.length ? tr`Voir ce qui t’attend (${list.length})` : tr('Ouvrir Atlas')}
       </button>
     </>
   );

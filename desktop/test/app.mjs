@@ -28,6 +28,8 @@ const env = {
   ATLAS_CLAUDE_PATH: path.join(root, 'tools/fakes/claude.mjs'),
   ATLAS_CODEX_PATH: path.join(root, 'tools/fakes/codex.mjs'),
   ATLAS_SKILLS_HOME: path.join(temp, 'home'),
+  // Its checks read the French interface, whatever Windows speaks.
+  ATLAS_LANGUAGE: 'fr',
 };
 const database = path.join(temp, NAME, 'data/atlas.sqlite');
 const RUN = 'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run';

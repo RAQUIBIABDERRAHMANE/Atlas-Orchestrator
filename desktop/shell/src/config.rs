@@ -15,6 +15,8 @@ pub struct Config {
     pub id: String,
     pub web_port: u16,
     pub api_port: u16,
+    /// Until the owner chooses one: "fr", "en", or "pc" for the one of the computer.
+    pub language: String,
 }
 impl Config {
     /// Written by the build, beside the program.
@@ -40,10 +42,12 @@ pub struct Options {
     pub told: bool,
     pub bounds: Option<Bounds>,
     pub maximized: bool,
+    /// The last one that Atlas spoke, for what is said before it answers.
+    pub language: Option<String>,
 }
 impl Default for Options {
     fn default() -> Self {
-        Self { alerts: true, island: true, told: false, bounds: None, maximized: false }
+        Self { alerts: true, island: true, told: false, bounds: None, maximized: false, language: None }
     }
 }
 impl Options {
@@ -67,6 +71,6 @@ mod tests {
     fn the_choices_of_the_version_before_are_kept() {
         let old = r#"{"alerts":false,"told":true,"bounds":{"x":240,"y":90,"width":1440,"height":900},"maximized":true}"#;
         let o: Options = serde_json::from_str(old).unwrap();
-        assert_eq!(o, Options { alerts: false, island: true, told: true, bounds: Some(Bounds { x: 240., y: 90., width: 1440., height: 900. }), maximized: true });
+        assert_eq!(o, Options { alerts: false, island: true, told: true, bounds: Some(Bounds { x: 240., y: 90., width: 1440., height: 900. }), maximized: true, language: None });
     }
 }

@@ -1,5 +1,5 @@
 'use client';
-import type { Workspace } from '@atlas/shared';
+import { tr, type Workspace } from '@atlas/shared';
 import Link from 'next/link';
 import { useState } from 'react';
 import { Loaded, Panel, TEXT_LINK } from '@/components/atlas/ui';
@@ -25,10 +25,10 @@ function WorkspacePanel({ workspace: w, onRemove, inProject }: { workspace: Work
           {TASK_STATUS[w.taskStatus].label}
         </Chip>
         {w.busy ? (
-          <Chip variant="caption" color="blue">Agent au travail</Chip>
+          <Chip variant="caption" color="blue">{tr('Agent au travail')}</Chip>
         ) : (
           <Button variant="secondary" size="small" onClick={onRemove}>
-            Retirer la copie
+            {tr('Retirer la copie')}
           </Button>
         )}
       </div>
@@ -36,52 +36,52 @@ function WorkspacePanel({ workspace: w, onRemove, inProject }: { workspace: Work
       {w.problem && <p role="alert" className="mb-3 break-words text-body-medium text-text-error-primary">{w.problem}</p>}
       {w.overlaps.map((o) => (
         <p key={o.taskNumber} className="mb-3 break-words text-body-regular">
-          <strong className="text-body-medium text-text-error-primary">Conflit possible avec T-{o.taskNumber} :</strong> {o.files.slice(0, 5).join(', ')}
-          {o.files.length > 5 && ` et ${o.files.length - 5} autres`}
+          <strong className="text-body-medium text-text-error-primary">{tr`Conflit possible avec T-${o.taskNumber} :`}</strong> {o.files.slice(0, 5).join(', ')}
+          {o.files.length > 5 && tr` et ${o.files.length - 5} autres`}
         </p>
       ))}
       <dl className="mb-4 grid gap-3 text-body-regular sm:grid-cols-2">
         <div className="min-w-0">
-          <dt className="text-caption-1-medium text-text-secondary">Branche</dt>
+          <dt className="text-caption-1-medium text-text-secondary">{tr('Branche')}</dt>
           <dd className="break-all font-mono text-body-2-regular">{w.branch}</dd>
           <dd className="text-text-secondary">
-            Partie de {w.baseBranch ?? 'l’état du dépôt'} ({w.baseCommit.slice(0, 8)})
+            {tr`Partie de ${w.baseBranch ?? tr('l’état du dépôt')} (${w.baseCommit.slice(0, 8)})`}
           </dd>
         </div>
         <div className="min-w-0">
-          <dt className="text-caption-1-medium text-text-secondary">Copie de travail</dt>
+          <dt className="text-caption-1-medium text-text-secondary">{tr('Copie de travail')}</dt>
           <dd className="break-all font-mono text-body-2-regular">{w.path}</dd>
-          {!w.exists && <dd className="text-text-error-primary">Ce dossier a disparu du disque.</dd>}
+          {!w.exists && <dd className="text-text-error-primary">{tr('Ce dossier a disparu du disque.')}</dd>}
         </div>
       </dl>
       {w.commits.length > 0 && <CommitList commits={w.commits} />}
       {w.files.length > 0 ? (
         <details className="mt-3">
           <summary className="w-fit cursor-pointer rounded-sm text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-            {w.files.length > 1 ? `${w.files.length} fichiers modifiés` : 'Un fichier modifié'}
+            {w.files.length > 1 ? tr`${w.files.length} fichiers modifiés` : tr('Un fichier modifié')}
           </summary>
           <div className="mt-2">
-            <FileList files={w.files} label="Fichiers modifiés" />
+            <FileList files={w.files} label={tr('Fichiers modifiés')} />
           </div>
         </details>
       ) : (
-        !w.problem && <p className="text-body-regular text-text-secondary">Aucun changement enregistré.</p>
+        !w.problem && <p className="text-body-regular text-text-secondary">{tr('Aucun changement enregistré.')}</p>
       )}
       {w.uncommitted.length > 0 && (
         <div className="mt-3">
-          <p className="mb-1 text-body-medium">{w.busy ? 'En cours d’écriture' : 'Pas encore enregistré dans un commit'}</p>
-          <FileList files={w.uncommitted} label="Fichiers pas encore enregistrés" />
+          <p className="mb-1 text-body-medium">{w.busy ? tr('En cours d’écriture') : tr('Pas encore enregistré dans un commit')}</p>
+          <FileList files={w.uncommitted} label={tr('Fichiers pas encore enregistrés')} />
         </div>
       )}
       {w.commits.length > 0 && (
         <p className="mt-3 break-words text-body-2-regular text-text-secondary">
           {w.merged ? (
-            'Ce travail est déjà dans ta branche actuelle.'
+            tr('Ce travail est déjà dans ta branche actuelle.')
           ) : w.carries.length > 0 ? (
-            `Cette branche contient aussi ${w.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail, puis tu pourras la fusionner.`
+            tr`Cette branche contient aussi ${w.carries.map((n) => `T-${n}`).join(', ')}, que tu n’as pas encore accepté. Décide d’abord pour ce travail, puis tu pourras la fusionner.`
           ) : (
             <>
-              {w.taskStatus === 'Done' ? 'Accepté : intègre-le' : 'Quand tu l’auras accepté, tu pourras l’intégrer'} depuis {inProject ? '« Travail accepté, à intégrer », en haut de cette page' : <Link href={`/projects/${w.projectId}/git`} className={TEXT_LINK}>la page Git du projet</Link>}.
+              {tr`${w.taskStatus === 'Done' ? tr('Accepté : intègre-le') : tr('Quand tu l’auras accepté, tu pourras l’intégrer')} depuis`}{' '}{inProject ? tr('« Travail accepté, à intégrer », en haut de cette page') : <Link href={`/projects/${w.projectId}/git`} className={TEXT_LINK}>{tr('la page Git du projet')}</Link>}.
             </>
           )}
         </p>
@@ -104,25 +104,25 @@ export function WorkspaceList({ projectId }: { projectId?: string }) {
             ))}
             {!all.length && (
               <Panel>
-                <p className="text-body-regular text-text-secondary">Aucune copie de travail. Atlas en crée une par tâche au premier lancement d’un agent, sans toucher à ton dossier principal.</p>
+                <p className="text-body-regular text-text-secondary">{tr('Aucune copie de travail. Atlas en crée une par tâche au premier lancement d’un agent, sans toucher à ton dossier principal.')}</p>
               </Panel>
             )}
           </div>
           <AlertDialog
             isOpen={!!removing}
             onOpenChange={(on) => !on && setRemoving(null)}
-            title={removing ? `Retirer la copie de T-${removing.taskNumber} ?` : ''}
-            description={removing && `Le dossier de travail est supprimé du disque, avec les fichiers que Git ignore. La branche ${removing.branch} et ses commits restent dans ton dépôt.`}
-            confirmLabel="Retirer"
-            cancelLabel="Annuler"
-            pendingLabel="Retrait…"
+            title={removing ? tr`Retirer la copie de T-${removing.taskNumber} ?` : ''}
+            description={removing && tr`Le dossier de travail est supprimé du disque, avec les fichiers que Git ignore. La branche ${removing.branch} et ses commits restent dans ton dépôt.`}
+            confirmLabel={tr('Retirer')}
+            cancelLabel={tr('Annuler')}
+            pendingLabel={tr('Retrait…')}
             onConfirm={async () => {
               try {
                 await api('POST', `/workspaces/${removing!.id}/remove`);
-                toast('Copie de travail retirée', { status: 'success' });
+                toast(tr('Copie de travail retirée'), { status: 'success' });
                 await list.reload();
               } catch (e) {
-                toast('Retrait impossible', { status: 'error', description: messageOf(e) });
+                toast(tr('Retrait impossible'), { status: 'error', description: messageOf(e) });
                 throw e;
               }
             }}

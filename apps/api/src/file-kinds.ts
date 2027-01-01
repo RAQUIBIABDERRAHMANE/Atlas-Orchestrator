@@ -1,4 +1,4 @@
-import type { Attachment } from '@atlas/shared';
+import { type Attachment, tr } from '@atlas/shared';
 import { maskKeys } from './redact.js';
 
 /** Claude refuses larger images. */
@@ -23,7 +23,7 @@ const webpSize = (b: Buffer): [number, number] | null => {
   return chunk === 'VP8 ' ? [b.readUInt16LE(26) & 0x3fff, b.readUInt16LE(28) & 0x3fff] : null;
 };
 const image = (type: Attachment['type'], size: [number, number] | null): Kind =>
-  !size || !size[0] || !size[1] ? { problem: 'Cette image est abîmée ou incomplète.' } : Math.max(...size) > MAX_SIDE ? { problem: `Image trop grande (${size[0]} × ${size[1]} points). Le maximum est de ${MAX_SIDE} points par côté.` } : { type };
+  !size || !size[0] || !size[1] ? { problem: tr('Cette image est abîmée ou incomplète.') } : Math.max(...size) > MAX_SIDE ? { problem: tr`Image trop grande (${size[0]} × ${size[1]} points). Le maximum est de ${MAX_SIDE} points par côté.` } : { type };
 
 /** The text of a file, or null when it is not one. Windows also writes text as UTF-16, with a mark at the start. */
 export function textOf(b: Buffer): string | null {
@@ -38,13 +38,13 @@ export function textOf(b: Buffer): string | null {
 
 /** Says what a file is from its content. A name proves nothing. */
 export function kindOf(b: Buffer): Kind {
-  if (b.length === 0) return { problem: 'Ce fichier est vide.' };
+  if (b.length === 0) return { problem: tr('Ce fichier est vide.') };
   if (b.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))) return image('image/png', b.length < 33 ? null : [b.readUInt32BE(16), b.readUInt32BE(20)]);
   if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return image('image/jpeg', jpegSize(b));
   if (b.toString('latin1', 0, 4) === 'RIFF' && b.toString('latin1', 8, 12) === 'WEBP') return image('image/webp', webpSize(b));
-  if (b.subarray(0, 1024).includes('%PDF-')) return b.includes('/Encrypt') ? { problem: 'Ce PDF est protégé. Enregistre une copie sans protection, puis ajoute-la.' } : { type: 'application/pdf' };
+  if (b.subarray(0, 1024).includes('%PDF-')) return b.includes('/Encrypt') ? { problem: tr('Ce PDF est protégé. Enregistre une copie sans protection, puis ajoute-la.') } : { type: 'application/pdf' };
   if (textOf(b) !== null) return { type: 'text/plain' };
-  return { problem: 'Format non pris en charge. Atlas accepte les images PNG, JPG et WebP, les PDF, et les fichiers de texte ou de code.' };
+  return { problem: tr('Format non pris en charge. Atlas accepte les images PNG, JPG et WebP, les PDF, et les fichiers de texte ou de code.') };
 }
 
 const NAMED = /(?:password|passwd|pwd|mot de passe|secret|token|api[_ -]?key|private[_ -]?key)[\w-]*["'`]?[ \t]*[:=][ \t]*["'`]?([^\s"'`,;(){}<>[\]]{6,})/gi;

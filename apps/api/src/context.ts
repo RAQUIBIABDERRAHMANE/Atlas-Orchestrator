@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Inject, Injectable } from '@nestjs/common';
-import { type DiscoveryItem, DOCUMENT_LABELS, type DocumentType, type Project, type Source } from '@atlas/shared';
+import { type DiscoveryItem, DOCUMENT_LABELS, type DocumentType, type Project, type Source, tr } from '@atlas/shared';
 import { Database } from './database.js';
 import { maskKeys } from './redact.js';
 
@@ -56,7 +56,7 @@ export class ProjectContext {
       const content = r.content as string;
       if (content.length > room) {
         complete = false;
-        notices.push(`${label} n’a pas été transmis : trop long.`);
+        notices.push(tr`${label} n’a pas été transmis : trop long.`);
         continue;
       }
       room -= content.length;
@@ -105,6 +105,6 @@ export class ProjectContext {
       kept.unshift(line);
     }
     const dropped = messages.length - kept.length;
-    return { text: block('conversation', kept.join('\n\n')), notice: dropped ? `${dropped} anciens messages n’ont pas été transmis : conversation trop longue.` : null };
+    return { text: block('conversation', kept.join('\n\n')), notice: dropped ? tr`${dropped} anciens messages n’ont pas été transmis : conversation trop longue.` : null };
   }
 }

@@ -1,4 +1,4 @@
-import type { AgentCapability, AgentModel, Diagnostic, EventType, Runner } from '@atlas/shared';
+import { type AgentCapability, type AgentModel, type Diagnostic, type EventType, later, type Runner } from '@atlas/shared';
 import type { Command } from '../processes.js';
 
 /** What an adapter reads in a CLI's output, in words the orchestrator understands. */
@@ -88,5 +88,5 @@ export function claudeUsage(e: Record<string, unknown>) {
   const number = (n: unknown) => (typeof n === 'number' ? n : 0);
   return { turns: e.num_turns ?? null, inputTokens: typeof input_tokens === 'number' ? input_tokens + number(cached) + number(stored) : null, cachedTokens: cached ?? null, outputTokens: output_tokens ?? null, durationMs: e.duration_ms ?? null };
 }
-export const CREDITS_HINT = 'Ce modèle demande des crédits d’usage, en plus de ton abonnement. Choisis un autre modèle, ou ajoute des crédits dans les réglages de claude.ai.';
+export const CREDITS_HINT = later('Ce modèle demande des crédits d’usage, en plus de ton abonnement. Choisis un autre modèle, ou ajoute des crédits dans les réglages de claude.ai.');
 export const QUOTA = /usage limit|rate.?limit|quota|limit reached|hit your limit|too many requests/i;

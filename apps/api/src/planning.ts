@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, Body, ConflictException, Controller, Delete, Get, HttpCode, Inject, Injectable, NotFoundException, Param, ParseIntPipe, ParseUUIDPipe, Patch, Post, Query } from '@nestjs/common';
-import {
-  answerTaskSchema, type ApiError, approveTasksSchema, type AuditAction, type AuditEvent, createEpicSchema, createMilestoneSchema, createTaskSchema, discardPlanSchema, type Epic,
-  isActive, isDefinitionOpen, type ProjectCheck, projectCheckSchema, type ProposedChecks, isOwnerAnswer, type Milestone, moveTaskSchema, ownerMoves, type Plan, proposePlanSchema, shiftSchema, type Task, type TaskStatus, type TaskTransition,
-  updateEpicSchema, updateMilestoneSchema, updateTaskSchema,
-} from '@atlas/shared';
+import { answerTaskSchema, type ApiError, approveTasksSchema, type AuditAction, type AuditEvent, createEpicSchema, createMilestoneSchema, createTaskSchema, discardPlanSchema, type Epic, isActive, isDefinitionOpen, isOwnerAnswer, later, type Milestone, moveTaskSchema, ownerMoves, type Plan, type ProjectCheck, projectCheckSchema, type ProposedChecks, proposePlanSchema, shiftSchema, type Task, type TaskStatus, type TaskTransition, tr, updateEpicSchema, updateMilestoneSchema, updateTaskSchema } from '@atlas/shared';
 import { z } from 'zod';
 import { Audit, changes } from './audit.js';
 import { sha256 } from './context.js';
@@ -18,7 +14,7 @@ type Actor = AuditEvent['actor'];
 type TaskInput = z.output<typeof createTaskSchema>;
 type Origin = { runId: string; agentReason?: string } | null;
 
-const STALE = 'Cet élément a été modifié entre-temps. Recharge la page pour voir la dernière version.';
+const STALE = later('Cet élément a été modifié entre-temps. Recharge la page pour voir la dernière version.');
 const invalid = (field: string, message: string) => new BadRequestException({ message, fields: { [field]: message } } satisfies ApiError);
 const name = (t: Pick<Task, 'number' | 'title'>) => `T-${t.number} ${t.title}`;
 const refs = (tasks: Pick<Task, 'number'>[]) => tasks.map((t) => `T-${t.number}`).join(', ');
@@ -97,13 +93,13 @@ export class Planning {
     this.db.transaction(() => {
       this.projects.getOpen(projectId);
       const run = this.runs.latest({ projectId, documentType: 'plan' });
-      if (run && isActive(run.status)) throw new ConflictException('Atlas prépare déjà un plan.');
+      if (run && isActive(run.status)) throw new ConflictException(tr('Atlas prépare déjà un plan.'));
       const blocker = this.proposalBlocker(projectId);
       if (blocker) throw new ConflictException(blocker);
       if (replaceRunId) {
         const { gone, kept } = this.untouched(projectId, replaceRunId);
-        if (!gone.length) throw new ConflictException('Il n’y a plus rien à refaire dans cette proposition.');
-        if (kept.length) throw new ConflictException(`${refs(kept)} dépend de tâches à refaire. Change d’abord ces dépendances.`);
+        if (!gone.length) throw new ConflictException(tr('Il n’y a plus rien à refaire dans cette proposition.'));
+        if (kept.length) throw new ConflictException(tr`${refs(kept)} dépend de tâches à refaire. Change d’abord ces dépendances.`);
       }
       this.runs.enqueue({ kind: 'plan', projectId, instructions, replacesRunId: replaceRunId }, new Date().toISOString());
     });
@@ -127,15 +123,15 @@ export class Planning {
   withdraw(projectId: string, runId: string, actor: Actor = 'owner'): Plan {
     this.projects.getOpen(projectId);
     const { gone, kept } = this.untouched(projectId, runId);
-    if (kept.length) throw new ConflictException(`${refs(kept)} dépend de tâches à retirer. Change d’abord ces dépendances.`);
-    if (!gone.length) throw new ConflictException('Il n’y a plus rien à retirer de cette proposition.');
+    if (kept.length) throw new ConflictException(tr`${refs(kept)} dépend de tâches à retirer. Change d’abord ces dépendances.`);
+    if (!gone.length) throw new ConflictException(tr('Il n’y a plus rien à retirer de cette proposition.'));
     const { sql } = this.db;
     for (const { id } of gone) sql.prepare('DELETE FROM task_dependencies WHERE task_id = ?').run(id);
     for (const { id } of gone) sql.prepare('DELETE FROM tasks WHERE id = ?').run(id);
     sql.prepare('DELETE FROM epics WHERE run_id = ? AND version = 1 AND NOT EXISTS (SELECT 1 FROM tasks WHERE epic_id = epics.id)').run(runId);
     sql.prepare('DELETE FROM milestones WHERE run_id = ? AND version = 1 AND NOT EXISTS (SELECT 1 FROM tasks WHERE milestone_id = milestones.id)').run(runId);
     sql.prepare('UPDATE proposed_checks SET decided_at = ? WHERE run_id = ? AND decided_at IS NULL').run(new Date().toISOString(), runId);
-    this.record('plan.discarded', 'plan', projectId, 'Proposition retirée', projectId, null, { removedTasks: gone.map(name) }, actor);
+    this.record('plan.discarded', 'plan', projectId, tr('Proposition retirée'), projectId, null, { removedTasks: gone.map(name) }, actor);
     return this.plan(projectId);
   }
 
@@ -144,12 +140,12 @@ export class Planning {
       this.projects.getOpen(projectId);
       const all = new Map(this.tasks(projectId).map((t) => [t.id, t]));
       const run = this.runs.latest({ projectId, documentType: 'plan' });
-      if (run?.replacesRunId && isActive(run.status) && wanted.some(({ id }) => all.get(id)?.runId === run.replacesRunId)) throw new ConflictException('Atlas refait cette proposition. Attends la fin ou arrête-le.');
+      if (run?.replacesRunId && isActive(run.status) && wanted.some(({ id }) => all.get(id)?.runId === run.replacesRunId)) throw new ConflictException(tr('Atlas refait cette proposition. Attends la fin ou arrête-le.'));
       const chosen = wanted.map(({ id, version }) => {
         const task = all.get(id);
-        if (!task) throw new NotFoundException("Une de ces tâches n'existe plus. Recharge la page.");
-        if (task.version !== version) throw new ConflictException(`${name(task)} a changé depuis l’affichage. Recharge la page et relis-la.`);
-        if (task.status !== 'Backlog') throw new ConflictException(`${name(task)} n’attend pas d’approbation.`);
+        if (!task) throw new NotFoundException(tr("Une de ces tâches n'existe plus. Recharge la page."));
+        if (task.version !== version) throw new ConflictException(tr`${name(task)} a changé depuis l’affichage. Recharge la page et relis-la.`);
+        if (task.status !== 'Backlog') throw new ConflictException(tr`${name(task)} n’attend pas d’approbation.`);
         return task;
       });
       const ids = new Set(chosen.map((t) => t.id));
@@ -157,22 +153,22 @@ export class Planning {
         const needed = task.dependsOn.map((d) => all.get(d)!);
         const missing = needed.filter((d) => !ids.has(d.id) && !d.approvedAt && d.status !== 'Cancelled');
         return [
-          ...(task.acceptanceCriteria.length ? [] : [`T-${task.number} n’a pas de critère d’acceptation.`]),
-          ...needed.filter((d) => d.status === 'Cancelled').map((d) => `T-${task.number} dépend de T-${d.number}, qui est annulée.`),
-          ...(missing.length ? [`T-${task.number} dépend de ${refs(missing)}, qui n’est pas approuvée.`] : []),
+          ...(task.acceptanceCriteria.length ? [] : [tr`T-${task.number} n’a pas de critère d’acceptation.`]),
+          ...needed.filter((d) => d.status === 'Cancelled').map((d) => tr`T-${task.number} dépend de T-${d.number}, qui est annulée.`),
+          ...(missing.length ? [tr`T-${task.number} dépend de ${refs(missing)}, qui n’est pas approuvée.`] : []),
         ];
       });
-      if (problems.length) throw new ConflictException(`${problems.slice(0, 5).join(' ')}${problems.length > 5 ? ` Et ${problems.length - 5} autres problèmes.` : ''}`);
+      if (problems.length) throw new ConflictException(`${problems.slice(0, 5).join(' ')}${problems.length > 5 ? tr` Et ${problems.length - 5} autres problèmes.` : ''}`);
       const now = new Date().toISOString();
       for (const task of chosen) {
         const checksum = definitionChecksum(task);
         this.db.sql.prepare('UPDATE tasks SET approved_checksum = ?, approved_at = ? WHERE id = ?').run(checksum, now, task.id);
-        this.setStatus(task, 'Todo', 'owner', now, { reason: 'Approuvée' });
+        this.setStatus(task, 'Todo', 'owner', now, { reason: tr('Approuvée') });
         this.record('task.approved', 'task', task.id, name(task), projectId, null, { checksum });
       }
       this.reevaluate(projectId, now);
       const proposed = this.proposedChecks(projectId);
-      if (checksRunId && proposed?.runId !== checksRunId) throw new ConflictException('Les vérifications proposées ont changé. Recharge la page.');
+      if (checksRunId && proposed?.runId !== checksRunId) throw new ConflictException(tr('Les vérifications proposées ont changé. Recharge la page.'));
       if (checksRunId) this.projects.setChecks(projectId, proposed!.setupCommand, proposed!.checks);
       if (proposed) this.db.sql.prepare('UPDATE proposed_checks SET decided_at = ? WHERE project_id = ? AND decided_at IS NULL').run(now, projectId);
       if (start) this.projects.setAutopilot(projectId, true);
@@ -245,7 +241,7 @@ export class Planning {
   deleteEpic(id: string, version: number) {
     this.db.transaction(() => {
       const { projectId, item } = this.owned('epics', id, version, (p) => this.epics(p));
-      if (this.db.sql.prepare('SELECT 1 FROM tasks WHERE epic_id = ? LIMIT 1').get(id)) throw new ConflictException('Cet épic contient encore des tâches. Déplace-les d’abord.');
+      if (this.db.sql.prepare('SELECT 1 FROM tasks WHERE epic_id = ? LIMIT 1').get(id)) throw new ConflictException(tr('Cet épic contient encore des tâches. Déplace-les d’abord.'));
       this.db.sql.prepare('DELETE FROM epics WHERE id = ?').run(id);
       this.record('epic.deleted', 'epic', id, item.title, projectId, null, null);
     });
@@ -312,7 +308,7 @@ export class Planning {
       });
       const next: Task = { ...task, ...patch, ...(patch.acceptanceCriteria && { acceptanceCriteria: oneLine(patch.acceptanceCriteria) }) };
       const redefined = definitionChecksum(next) !== definitionChecksum(task);
-      if (redefined && !isDefinitionOpen(task.status)) throw new ConflictException('Le contenu d’une tâche commencée, terminée ou annulée ne change plus. Remets-la d’abord « À faire » ou « En réserve ».');
+      if (redefined && !isDefinitionOpen(task.status)) throw new ConflictException(tr('Le contenu d’une tâche commencée, terminée ou annulée ne change plus. Remets-la d’abord « À faire » ou « En réserve ».'));
       if (redefined) this.refuseWhileWorking(id);
       this.checkLinks(projectId, id, next);
       const diff = changes(pick(task), pick(next));
@@ -320,7 +316,7 @@ export class Planning {
       const now = new Date().toISOString();
       const revoked = redefined && task.approvedAt !== null;
       if (revoked) {
-        this.setStatus(task, 'Backlog', 'owner', now, { reason: 'Contenu modifié : nouvelle approbation nécessaire' });
+        this.setStatus(task, 'Backlog', 'owner', now, { reason: tr('Contenu modifié : nouvelle approbation nécessaire') });
         this.db.sql.prepare('UPDATE tasks SET approved_checksum = NULL, approved_at = NULL WHERE id = ?').run(id);
       }
       this.db.sql
@@ -339,9 +335,9 @@ export class Planning {
   deleteTask(id: string, version: number) {
     this.db.transaction(() => {
       const { projectId, item: task } = this.owned('tasks', id, version, (p) => this.tasks(p));
-      if (!task.deletable) throw new ConflictException('Cette tâche a déjà un historique. Annule-la au lieu de la supprimer.');
+      if (!task.deletable) throw new ConflictException(tr('Cette tâche a déjà un historique. Annule-la au lieu de la supprimer.'));
       const dependents = this.tasks(projectId).filter((t) => t.dependsOn.includes(id));
-      if (dependents.length) throw new ConflictException(`${refs(dependents)} dépend de cette tâche. Change d’abord ces dépendances.`);
+      if (dependents.length) throw new ConflictException(tr`${refs(dependents)} dépend de cette tâche. Change d’abord ces dépendances.`);
       this.db.sql.prepare('DELETE FROM tasks WHERE id = ?').run(id);
       this.record('task.deleted', 'task', id, name(task), projectId, null, null);
     });
@@ -352,7 +348,7 @@ export class Planning {
       const { projectId, item: task } = this.owned('tasks', id, input.version, (p) => this.tasks(p));
       this.refuseWhileWorking(id);
       if (!ownerMoves(task).includes(input.to)) throw new ConflictException(this.explainRefusal(task, input.to));
-      if (input.to === 'Done' && task.attempts) throw new ConflictException('Un agent a travaillé sur cette tâche : ouvre sa relecture pour l’accepter.');
+      if (input.to === 'Done' && task.attempts) throw new ConflictException(tr('Un agent a travaillé sur cette tâche : ouvre sa relecture pour l’accepter.'));
       const now = new Date().toISOString();
       this.setStatus(task, input.to, 'owner', now, input);
       // Back in Backlog, a task starts over and needs a new approval.
@@ -368,7 +364,7 @@ export class Planning {
   answer(id: string, { version, answer }: z.output<typeof answerTaskSchema>): { task: Task; transitions: TaskTransition[] } {
     return this.db.transaction(() => {
       const { projectId, item: task } = this.owned('tasks', id, version, (p) => this.tasks(p));
-      if (!isOwnerAnswer(task)) throw new ConflictException(task.agent === 'owner' ? 'Cette tâche n’attend pas de réponse maintenant.' : 'Cette tâche n’est pas la tienne : elle est confiée à un agent.');
+      if (!isOwnerAnswer(task)) throw new ConflictException(task.agent === 'owner' ? tr('Cette tâche n’attend pas de réponse maintenant.') : tr('Cette tâche n’est pas la tienne : elle est confiée à un agent.'));
       const now = new Date().toISOString();
       // The steps in between are always the same for a decision, so the owner is not asked for them.
       const steps: TaskStatus[] = ['Ready', 'In Progress', 'In Review', 'Done'];
@@ -398,16 +394,16 @@ export class Planning {
 
   private refuseWhileWorking(id: string) {
     const active = this.db.sql.prepare('SELECT status FROM executions WHERE task_id = ? AND ended_at IS NULL').get(id);
-    if (this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND ended_at IS NULL').get(id)) throw new ConflictException('Les vérifications de cette tâche sont en cours. Attends leur fin ou arrête-les.');
-    if (active) throw new ConflictException(active.status === 'Queued' ? 'Un agent va commencer cette tâche. Arrête d’abord son exécution.' : 'Un agent travaille sur cette tâche. Arrête d’abord son exécution.');
+    if (this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND ended_at IS NULL').get(id)) throw new ConflictException(tr('Les vérifications de cette tâche sont en cours. Attends leur fin ou arrête-les.'));
+    if (active) throw new ConflictException(active.status === 'Queued' ? tr('Un agent va commencer cette tâche. Arrête d’abord son exécution.') : tr('Un agent travaille sur cette tâche. Arrête d’abord son exécution.'));
   }
 
   private explainRefusal(task: Task, to: TaskStatus) {
-    if (task.status === to) return 'La tâche a déjà ce statut.';
-    if (to === 'Ready' || (to === 'In Progress' && task.status === 'Todo')) return 'Atlas rend une tâche prête quand elle est approuvée et que toutes ses dépendances sont terminées.';
-    if (task.status === 'Backlog') return 'Approuve d’abord cette tâche.';
-    if (to === 'Done') return 'Une tâche se termine après une revue ou des tests.';
-    return 'Ce changement de statut n’est pas possible.';
+    if (task.status === to) return tr('La tâche a déjà ce statut.');
+    if (to === 'Ready' || (to === 'In Progress' && task.status === 'Todo')) return tr('Atlas rend une tâche prête quand elle est approuvée et que toutes ses dépendances sont terminées.');
+    if (task.status === 'Backlog') return tr('Approuve d’abord cette tâche.');
+    if (to === 'Done') return tr('Une tâche se termine après une revue ou des tests.');
+    return tr('Ce changement de statut n’est pas possible.');
   }
 
   /** Tasks the next ones can build on: accepted, or checked and combined while they wait for the owner. The only definition of it. */
@@ -434,7 +430,7 @@ export class Planning {
     for (const task of tasks) {
       if (task.status !== 'Todo' && task.status !== 'Ready') continue;
       const to = task.dependsOn.every((d) => done.has(d)) ? 'Ready' : 'Todo';
-      if (to !== task.status) this.setStatus(task, to, 'atlas', at, { reason: to === 'Ready' ? 'Dépendances terminées' : 'Une dépendance n’est plus terminée' });
+      if (to !== task.status) this.setStatus(task, to, 'atlas', at, { reason: to === 'Ready' ? tr('Dépendances terminées') : tr('Une dépendance n’est plus terminée') });
     }
   }
 
@@ -449,15 +445,15 @@ export class Planning {
   }
 
   private checkLinks(projectId: string, id: string, input: Pick<TaskInput, 'epicId' | 'milestoneId' | 'dependsOn'>) {
-    if (input.epicId && !this.epics(projectId).some((e) => e.id === input.epicId)) throw invalid('epicId', 'Cet épic n’existe pas dans ce projet.');
-    if (input.milestoneId && !this.milestones(projectId).some((m) => m.id === input.milestoneId)) throw invalid('milestoneId', 'Ce jalon n’existe pas dans ce projet.');
+    if (input.epicId && !this.epics(projectId).some((e) => e.id === input.epicId)) throw invalid('epicId', tr('Cet épic n’existe pas dans ce projet.'));
+    if (input.milestoneId && !this.milestones(projectId).some((m) => m.id === input.milestoneId)) throw invalid('milestoneId', tr('Ce jalon n’existe pas dans ce projet.'));
     const tasks = new Map(this.tasks(projectId).map((t) => [t.id, t]));
-    for (const d of input.dependsOn) if (!tasks.has(d)) throw invalid('dependsOn', 'Une dépendance n’existe pas dans ce projet.');
+    for (const d of input.dependsOn) if (!tasks.has(d)) throw invalid('dependsOn', tr('Une dépendance n’existe pas dans ce projet.'));
     const edges = new Map([...tasks].map(([key, t]) => [key, t.dependsOn] as const));
     const cycle = findCycle(edges.set(id, input.dependsOn));
     if (cycle) {
-      const label = (key: string) => (tasks.has(key) ? `T-${tasks.get(key)!.number}` : 'cette tâche');
-      throw invalid('dependsOn', `Ces dépendances tournent en rond : ${[...cycle, cycle[0]!].map(label).join(' → ')}.`);
+      const label = (key: string) => (tasks.has(key) ? `T-${tasks.get(key)!.number}` : tr('cette tâche'));
+      throw invalid('dependsOn', tr`Ces dépendances tournent en rond : ${[...cycle, cycle[0]!].map(label).join(' → ')}.`);
     }
   }
 
@@ -489,8 +485,8 @@ export class Planning {
       const open = r.status !== 'Done' && r.status !== 'Cancelled';
       const issues = open
         ? [
-            ...(criteria.length ? [] : ['Pas de critère d’acceptation.']),
-            ...dependsOn.map((d) => byId.get(d)!).filter((d) => d.status === 'Cancelled').map((d) => `Dépend de T-${d.number}, qui est annulée.`),
+            ...(criteria.length ? [] : [tr('Pas de critère d’acceptation.')]),
+            ...dependsOn.map((d) => byId.get(d)!).filter((d) => d.status === 'Cancelled').map((d) => tr`Dépend de T-${d.number}, qui est annulée.`),
           ]
         : [];
       return {
@@ -507,7 +503,7 @@ export class Planning {
 
   private proposalBlocker(projectId: string): string | null {
     const prd = this.db.sql.prepare("SELECT 1 FROM document_versions v JOIN documents d ON d.id = v.document_id WHERE d.project_id = ? AND d.type = 'prd' AND v.status = 'Approved'").get(projectId);
-    return prd ? null : 'Atlas prépare le plan à partir du PRD approuvé. Approuve d’abord le PRD.';
+    return prd ? null : tr('Atlas prépare le plan à partir du PRD approuvé. Approuve d’abord le PRD.');
   }
 
   private lastPosition(table: 'milestones' | 'epics' | 'tasks', projectId: string) {
@@ -515,7 +511,7 @@ export class Planning {
   }
   private row(table: 'milestones' | 'epics' | 'tasks', id: string): Row {
     const row = this.db.sql.prepare(`SELECT * FROM ${table} WHERE id = ?`).get(id) as Row | undefined;
-    if (!row) throw new NotFoundException("Cet élément n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Cet élément n'existe pas."));
     return row;
   }
   /** The item, in a project that can change, at the version the owner saw. */
@@ -523,7 +519,7 @@ export class Planning {
     const projectId = this.row(table, id).project_id as string;
     this.projects.getOpen(projectId);
     const item = list(projectId).find((i) => i.id === id)!;
-    if (item.version !== version) throw new ConflictException(STALE);
+    if (item.version !== version) throw new ConflictException(tr(STALE));
     return { projectId, item };
   }
   record(action: AuditAction, objectType: AuditEvent['objectType'], objectId: string, objectLabel: string, projectId: string, before: Record<string, unknown> | null, after: Record<string, unknown> | null, actor: Actor = 'owner') {

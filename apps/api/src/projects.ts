@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { Body, ConflictException, Controller, Get, Inject, Injectable, NotFoundException, Param, ParseUUIDPipe, Patch, Post } from '@nestjs/common';
-import { createProjectSchema, type Overview, PROJECT_STATUSES, type Project, type ProjectStatus, type RepositoryState, updateProjectSchema, versionSchema } from '@atlas/shared';
+import { createProjectSchema, type Overview, type Project, PROJECT_STATUSES, type ProjectStatus, type RepositoryState, tr, updateProjectSchema, versionSchema } from '@atlas/shared';
 import type { z } from 'zod';
 import { Audit, changes } from './audit.js';
 import { Database } from './database.js';
@@ -50,7 +50,7 @@ const audited = (p: Pick<Project, 'name' | 'description' | 'status' | 'repositor
   repositoryPath: p.repositoryPath,
   protectedBranches: p.protectedBranches,
   setupCommand: p.setupCommand,
-  checks: p.checks.map((c) => `${c.name} : ${c.command}${c.isolated ? '' : ' (sans isolation)'}`),
+  checks: p.checks.map((c) => `${c.name} : ${c.command}${c.isolated ? '' : tr(' (sans isolation)')}`),
   previewCommand: p.preview.command,
   previewFolder: p.preview.folder,
   previewIsolated: p.preview.isolated,
@@ -74,7 +74,7 @@ export class Projects {
   /** For anything that changes a project's content. */
   getOpen(id: string): Project {
     const project = this.get(id);
-    if (project.status === 'Archived') throw new ConflictException('Ce projet est archivé. Rouvre-le avant de le modifier.');
+    if (project.status === 'Archived') throw new ConflictException(tr('Ce projet est archivé. Rouvre-le avant de le modifier.'));
     return project;
   }
 
@@ -100,7 +100,7 @@ export class Projects {
   update(id: string, { version, ...patch }: z.output<typeof updateProjectSchema>): Project {
     return this.db.transaction(() => {
       const current = this.expect(id, version);
-      if (current.status === 'Archived') throw new ConflictException('Ce projet est archivé. Rouvre-le avant de le modifier.');
+      if (current.status === 'Archived') throw new ConflictException(tr('Ce projet est archivé. Rouvre-le avant de le modifier.'));
       const next = { ...current, ...patch };
       const diff = changes(audited(current), audited(next));
       if (!diff) return current;
@@ -135,13 +135,13 @@ export class Projects {
   archive(id: string, version: number): Project {
     return this.db.transaction(() => {
       const current = this.expect(id, version);
-      if (current.status === 'Archived') throw new ConflictException('Ce projet est déjà archivé.');
+      if (current.status === 'Archived') throw new ConflictException(tr('Ce projet est déjà archivé.'));
       const running = this.db.sql.prepare("SELECT 1 FROM runs WHERE project_id = ? AND status IN ('Queued', 'Running') LIMIT 1").get(id);
       const working = this.db.sql.prepare('SELECT 1 FROM executions WHERE project_id = ? AND ended_at IS NULL LIMIT 1').get(id);
       const checking = this.db.sql.prepare('SELECT 1 FROM check_runs WHERE project_id = ? AND ended_at IS NULL LIMIT 1').get(id);
-      if (checking) throw new ConflictException('Des vérifications sont en cours sur ce projet. Attends leur fin ou arrête-les avant d’archiver.');
-      if (working) throw new ConflictException('Un agent travaille ou attend sur ce projet. Arrête-le avant d’archiver.');
-      if (running) throw new ConflictException('Atlas travaille encore sur ce projet. Attends la fin ou arrête-le avant d’archiver.');
+      if (checking) throw new ConflictException(tr('Des vérifications sont en cours sur ce projet. Attends leur fin ou arrête-les avant d’archiver.'));
+      if (working) throw new ConflictException(tr('Un agent travaille ou attend sur ce projet. Arrête-le avant d’archiver.'));
+      if (running) throw new ConflictException(tr('Atlas travaille encore sur ce projet. Attends la fin ou arrête-le avant d’archiver.'));
       return this.move(current, 'Archived', 'project.archived');
     });
   }
@@ -149,7 +149,7 @@ export class Projects {
   reopen(id: string, version: number): Project {
     return this.db.transaction(() => {
       const current = this.expect(id, version);
-      if (current.status !== 'Archived') throw new ConflictException("Ce projet n'est pas archivé.");
+      if (current.status !== 'Archived') throw new ConflictException(tr("Ce projet n'est pas archivé."));
       return this.move(current, this.row(id).status_before_archive as ProjectStatus, 'project.reopened');
     });
   }
@@ -166,13 +166,13 @@ export class Projects {
 
   private row(id: string): Row {
     const row = this.db.sql.prepare('SELECT * FROM projects WHERE id = ?').get(id) as Row | undefined;
-    if (!row) throw new NotFoundException("Ce projet n'existe pas.");
+    if (!row) throw new NotFoundException(tr("Ce projet n'existe pas."));
     return row;
   }
 
   private expect(id: string, version: number): Project {
     const current = this.get(id);
-    if (current.version !== version) throw new ConflictException('Ce projet a été modifié entre-temps. Recharge la page pour voir la dernière version.');
+    if (current.version !== version) throw new ConflictException(tr('Ce projet a été modifié entre-temps. Recharge la page pour voir la dernière version.'));
     return current;
   }
 }

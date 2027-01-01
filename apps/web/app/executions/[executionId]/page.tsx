@@ -1,5 +1,5 @@
 'use client';
-import { type Execution, isExecutionActive, type Task } from '@atlas/shared';
+import { type Execution, isExecutionActive, locale, type Task, tr } from '@atlas/shared';
 import { RiStopCircleLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -28,36 +28,36 @@ function Fact({ label, children, wide }: { label: string; children: React.ReactN
   );
 }
 
-const USAGE: Record<string, string> = { inputTokens: 'jetons lus', cachedTokens: 'd’entre eux relus depuis le cache', outputTokens: 'jetons écrits', turns: 'tours' };
+const USAGE: Record<string, string> = { get inputTokens() { return tr('jetons lus'); }, get cachedTokens() { return tr('d’entre eux relus depuis le cache'); }, get outputTokens() { return tr('jetons écrits'); }, get turns() { return tr('tours'); } };
 
 function Details({ execution: e }: { execution: Execution }) {
   const usage = Object.entries(e.usage ?? {}).filter(([k, v]) => k in USAGE && typeof v === 'number');
   return (
-    <Panel title="Détails">
+    <Panel title={tr('Détails')}>
       <dl className="grid gap-x-6 gap-y-3 text-body-regular sm:grid-cols-2">
-        <Fact label="Demandée le">{formatDate(e.createdAt)}</Fact>
-        <Fact label="Durée maximale">{e.timeoutMinutes} min</Fact>
-        <Fact label="Version de l’agent">{e.cliVersion ?? 'inconnue'}</Fact>
-        <Fact label="Code de sortie">{e.exitCode ?? 'aucun'}</Fact>
-        {usage.length > 0 && <Fact label="Consommation déclarée" wide>{usage.map(([k, v]) => `${(v as number).toLocaleString('fr-FR')} ${USAGE[k]}`).join(', ')}</Fact>}
-        {e.branch && <Fact label="Branche" wide><span className="break-all font-mono text-body-2-regular">{e.branch}</span></Fact>}
-        {e.workspacePath && <Fact label="Copie de travail" wide><span className="break-all font-mono text-body-2-regular">{e.workspacePath}</span></Fact>}
-        <Fact label="Tâche approuvée" wide><span className="font-mono text-body-2-regular">{e.definitionChecksum.slice(0, 12)}</span></Fact>
-        <Fact label="Identifiant" wide><span className="break-all font-mono text-body-2-regular">{e.id}</span></Fact>
+        <Fact label={tr('Demandée le')}>{formatDate(e.createdAt)}</Fact>
+        <Fact label={tr('Durée maximale')}>{e.timeoutMinutes} min</Fact>
+        <Fact label={tr('Version de l’agent')}>{e.cliVersion ?? tr('inconnue')}</Fact>
+        <Fact label={tr('Code de sortie')}>{e.exitCode ?? tr('aucun')}</Fact>
+        {usage.length > 0 && <Fact label={tr('Consommation déclarée')} wide>{usage.map(([k, v]) => `${(v as number).toLocaleString(locale())} ${USAGE[k]}`).join(', ')}</Fact>}
+        {e.branch && <Fact label={tr('Branche')} wide><span className="break-all font-mono text-body-2-regular">{e.branch}</span></Fact>}
+        {e.workspacePath && <Fact label={tr('Copie de travail')} wide><span className="break-all font-mono text-body-2-regular">{e.workspacePath}</span></Fact>}
+        <Fact label={tr('Tâche approuvée')} wide><span className="font-mono text-body-2-regular">{e.definitionChecksum.slice(0, 12)}</span></Fact>
+        <Fact label={tr('Identifiant')} wide><span className="break-all font-mono text-body-2-regular">{e.id}</span></Fact>
       </dl>
       {e.sources.length > 0 && (
         <details className="mt-4">
-          <summary className="w-fit cursor-pointer rounded-sm text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">Sources transmises ({e.sources.length})</summary>
+          <summary className="w-fit cursor-pointer rounded-sm text-body-medium outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{tr`Sources transmises (${e.sources.length})`}</summary>
           <ul className="mt-2 flex flex-col gap-1 text-body-2-regular">
             {e.sources.map((s) => (
               <li key={s.origin + s.label} className="break-words">
-                {SOURCE[s.origin]} : {s.label}
+                {SOURCE[s.origin]}{tr(' : ')}{s.label}
               </li>
             ))}
           </ul>
         </details>
       )}
-      {[['Consigne complète', e.prompt] as const, ['Commande lancée', e.command?.join('\n')] as const].map(
+      {[[tr('Consigne complète'), e.prompt] as const, [tr('Commande lancée'), e.command?.join('\n')] as const].map(
         ([label, text]) =>
           text && (
             <details key={label} className="mt-3">
@@ -90,11 +90,11 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
   const taskUrl = `/projects/${e.projectId}/tasks/${e.taskId}`;
   return (
     <>
-      <Breadcrumb aria-label="Fil d’Ariane" className="mb-3">
-        <BreadcrumbItem href="/projects">Projets</BreadcrumbItem>
+      <Breadcrumb aria-label={tr('Fil d’Ariane')} className="mb-3">
+        <BreadcrumbItem href="/projects">{tr('Projets')}</BreadcrumbItem>
         <BreadcrumbItem href={`/projects/${e.projectId}`}>{e.projectName}</BreadcrumbItem>
-        <BreadcrumbItem href={`/projects/${e.projectId}/executions`}>Exécutions</BreadcrumbItem>
-        <BreadcrumbItem current>{`T-${e.taskNumber}, tentative ${e.attempt}`}</BreadcrumbItem>
+        <BreadcrumbItem href={`/projects/${e.projectId}/executions`}>{tr('Exécutions')}</BreadcrumbItem>
+        <BreadcrumbItem current>{tr`T-${e.taskNumber}, tentative ${e.attempt}`}</BreadcrumbItem>
       </Breadcrumb>
       <header className="mb-6">
         <div className="flex flex-wrap items-center gap-3">
@@ -106,7 +106,7 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
           </span>
           {active && (
             <Button variant="secondary" size="small" leadingIcon={RiStopCircleLine} disabled={e.stopping} onClick={() => setAsking(true)}>
-              Arrêter
+              {tr('Arrêter')}
             </Button>
           )}
           {!active && task.data && canAsk(task.data.task) && <LaunchButton task={task.data.task} again />}
@@ -116,11 +116,11 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
         </p>
         <p className="mt-1">
           <Link href={taskUrl} className={`${TEXT_LINK} text-body-regular`}>
-            Ouvrir la tâche
+            {tr('Ouvrir la tâche')}
           </Link>
           {!active && (
             <Link href={`${taskUrl}/review`} className={`${TEXT_LINK} ms-4 text-body-regular`}>
-              Relire le travail
+              {tr('Relire le travail')}
             </Link>
           )}
         </p>
@@ -128,7 +128,7 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
       <div className="flex flex-col gap-6">
         {e.silentSince && (
           <p role="status" className="break-words rounded-2xl border border-border-button-default bg-background-primary-default p-4 text-body-regular">
-            Aucun signe de l’agent depuis le {formatDate(e.silentSince)}. Une longue commande peut l’expliquer. Atlas ne l’arrête pas tout seul avant la durée maximale.
+            {tr`Aucun signe de l’agent depuis le ${formatDate(e.silentSince)}. Une longue commande peut l’expliquer. Atlas ne l’arrête pas tout seul avant la durée maximale.`}
           </p>
         )}
         {(e.error ?? e.waitingFor) && (
@@ -137,26 +137,26 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
           </p>
         )}
         {(e.notices.length > 0 || e.refusals.length > 0) && (
-          <Panel title="À vérifier">
+          <Panel title={tr('À vérifier')}>
             <ul className="flex list-disc flex-col gap-2 pl-5 text-body-regular">
               {e.notices.map((n) => (
                 <li key={n} className="break-words">{n}</li>
               ))}
               {e.refusals.map((r, i) => (
-                <li key={i} className="whitespace-pre-wrap break-words">Action refusée : {r}</li>
+                <li key={i} className="whitespace-pre-wrap break-words">{tr`Action refusée : ${r}`}</li>
               ))}
             </ul>
           </Panel>
         )}
         {e.summary && (
-          <Panel title="Compte rendu de l’agent">
-            <p className="mb-3 text-caption-1-medium text-text-secondary">Écrit par l’agent. Atlas ne l’a pas vérifié.</p>
+          <Panel title={tr('Compte rendu de l’agent')}>
+            <p className="mb-3 text-caption-1-medium text-text-secondary">{tr('Écrit par l’agent. Atlas ne l’a pas vérifié.')}</p>
             <Markdown>{e.summary}</Markdown>
           </Panel>
         )}
         {!active && e.headAfter && (
-          <Panel title="Fichiers modifiés">
-            {e.files.length ? <FileList files={e.files} label="Fichiers modifiés" /> : <p className="text-body-regular text-text-secondary">Aucun.</p>}
+          <Panel title={tr('Fichiers modifiés')}>
+            {e.files.length ? <FileList files={e.files} label={tr('Fichiers modifiés')} /> : <p className="text-body-regular text-text-secondary">{tr('Aucun.')}</p>}
             {e.commits.length > 0 && (
               <div className="mt-4 border-t border-separator-border pt-4">
                 <CommitList commits={e.commits} />
@@ -170,17 +170,17 @@ function Detail({ execution: e, reloadOne }: { execution: Execution; reloadOne: 
       <AlertDialog
         isOpen={asking}
         onOpenChange={setAsking}
-        title="Arrêter cet agent ?"
-        description="Le programme et ce qu’il a lancé s’arrêtent. Les fichiers déjà écrits restent dans sa copie de travail, et la tâche peut être relancée."
-        confirmLabel="Arrêter"
-        cancelLabel="Laisser travailler"
-        pendingLabel="Arrêt…"
+        title={tr('Arrêter cet agent ?')}
+        description={tr('Le programme et ce qu’il a lancé s’arrêtent. Les fichiers déjà écrits restent dans sa copie de travail, et la tâche peut être relancée.')}
+        confirmLabel={tr('Arrêter')}
+        cancelLabel={tr('Laisser travailler')}
+        pendingLabel={tr('Arrêt…')}
         onConfirm={async () => {
           try {
             await api('POST', `/executions/${e.id}/cancel`);
             await reload();
           } catch (error) {
-            toast('Arrêt impossible', { status: 'error', description: messageOf(error) });
+            toast(tr('Arrêt impossible'), { status: 'error', description: messageOf(error) });
             await reload();
             throw error;
           }

@@ -1,5 +1,5 @@
 'use client';
-import { isActive, type Plan, type Task } from '@atlas/shared';
+import { isActive, type Plan, plural, type Task, tr } from '@atlas/shared';
 import { RiAddLine, RiDeleteBinLine, RiEditLine, RiQuillPenLine } from '@remixicon/react';
 import Link from 'next/link';
 import { useState } from 'react';
@@ -28,7 +28,6 @@ import { ShiftButtons } from './shift';
 import { TaskModal } from './task-form';
 import { TaskContent, TaskFacts } from './task-parts';
 
-const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n > 1 ? many : one}`;
 
 function ProposeForm({ projectId, hasTasks, close, onStarted }: { projectId: string; hasTasks: boolean; close: () => void; onStarted: (p: Plan) => void }) {
   const [instructions, setInstructions] = useState('');
@@ -42,19 +41,19 @@ function ProposeForm({ projectId, hasTasks, close, onStarted }: { projectId: str
         close();
       })}
     >
-      <ModalHeader title="Faire proposer un plan" closeLabel="Fermer" description={hasTasks ? 'Atlas ajoute ce qui manque. Il ne change aucune tâche existante.' : 'Atlas lit les documents approuvés et propose les épics, les tâches et leur ordre. Rien ne démarre sans ton approbation.'} />
+      <ModalHeader title={tr('Faire proposer un plan')} closeLabel={tr('Fermer')} description={hasTasks ? tr('Atlas ajoute ce qui manque. Il ne change aucune tâche existante.') : tr('Atlas lit les documents approuvés et propose les épics, les tâches et leur ordre. Rien ne démarre sans ton approbation.')} />
       <ModalBody>
         <div className="flex flex-col gap-4">
-          <Textarea label="Consignes" rows={4} value={instructions} onChange={(v) => { save.clear('instructions'); setInstructions(v); }} isInvalid={!!save.fields.instructions} hint={save.fields.instructions ?? 'Facultatif. Par exemple : « seulement la première version ».'} />
+          <Textarea label={tr('Consignes')} rows={4} value={instructions} onChange={(v) => { save.clear('instructions'); setInstructions(v); }} isInvalid={!!save.fields.instructions} hint={save.fields.instructions ?? tr('Facultatif. Par exemple : « seulement la première version ».')} />
           <FormMessage>{save.message}</FormMessage>
         </div>
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving}>
-          Lancer la proposition
+          {tr('Lancer la proposition')}
         </Button>
       </ModalFooter>
     </form>
@@ -100,14 +99,14 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
         const row = (t: Task, i: number, all: Task[]) => (
           <li key={t.id} className="py-3" aria-label={`T-${t.number} ${t.title}`}>
             <div className="flex flex-wrap items-start gap-x-3 gap-y-2">
-              {!readOnly && t.status === 'Backlog' && <Checkbox className="mt-0.5" aria-label={`Choisir T-${t.number}`} isSelected={picked.has(t.id)} onChange={(on) => pick([t.id], on)} />}
+              {!readOnly && t.status === 'Backlog' && <Checkbox className="mt-0.5" aria-label={tr`Choisir T-${t.number}`} isSelected={picked.has(t.id)} onChange={(on) => pick([t.id], on)} />}
               <div className="min-w-0 flex-1 basis-60">
                 <Link href={`${base}/tasks/${t.id}`} className="break-words rounded-sm text-body-medium outline-none hover:underline focus-visible:ring-2 focus-visible:ring-border-focus-ring">
                   <span className="text-text-secondary">T-{t.number}</span> {t.title}
                 </Link>
                 <TaskFacts task={t} plan={data} />
                 <details className="mt-1">
-                  <summary className="w-fit cursor-pointer rounded-sm text-caption-1-medium text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">Contenu</summary>
+                  <summary className="w-fit cursor-pointer rounded-sm text-caption-1-medium text-text-secondary outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">{tr('Contenu')}</summary>
                   <div className="mt-3">
                     <TaskContent task={t} plan={data} />
                   </div>
@@ -129,7 +128,7 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
         return (
           <>
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <nav aria-label="Affichage du plan" className="flex rounded-xl bg-background-secondary-default p-1">
+              <nav aria-label={tr('Affichage du plan')} className="flex rounded-xl bg-background-secondary-default p-1">
                 {([['board', 'Kanban', `${base}/tasks`], ['list', 'Plan', `${base}/tasks/list`]] as const).map(([id, label, href]) => (
                   <Link key={id} href={href} aria-current={view === id ? 'page' : undefined} className={cx('relative rounded-lg px-3 py-1.5 text-body-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-border-focus-ring', view === id ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary')}>
                     {view === id && <Glide id="plan-view" className="inset-0 rounded-lg bg-background-primary-default" />}
@@ -141,14 +140,14 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
                 <div className="ml-auto flex flex-wrap gap-2">
                   <LaunchReady projectId={project.id} tasks={tasks} onDone={reload} />
                   <Button variant="secondary" leadingIcon={RiAddLine} onClick={() => setEditing({})}>
-                    Épic
+                    {tr('Épic')}
                   </Button>
                   <Button variant="secondary" leadingIcon={RiAddLine} onClick={() => { setEpicId(null); setOpen('task'); }}>
-                    Tâche
+                    {tr('Tâche')}
                   </Button>
                   {!proposalBlocker && !active && (
                     <Button variant={tasks.length ? 'secondary' : 'primary'} leadingIcon={RiQuillPenLine} onClick={() => setOpen('propose')}>
-                      {tasks.length ? 'Compléter avec Atlas' : 'Faire proposer un plan'}
+                      {tasks.length ? tr('Compléter avec Atlas') : tr('Faire proposer un plan')}
                     </Button>
                   )}
                 </div>
@@ -156,23 +155,23 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
             </div>
             {run && run.status !== 'Completed' && (
               <div className="mb-4">
-                <RunState run={run} busy="Atlas prépare le plan. Tu peux quitter cette page." onChange={reload} />
+                <RunState run={run} busy={tr('Atlas prépare le plan. Tu peux quitter cette page.')} onChange={reload} />
               </div>
             )}
             {proposalBlocker && !readOnly && (
               <p className="mb-4 text-body-regular text-text-secondary">
                 {proposalBlocker}{' '}
                 <Link href={`${base}/documents/prd`} className="rounded-sm underline underline-offset-3 outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring">
-                  Ouvrir le PRD
+                  {tr('Ouvrir le PRD')}
                 </Link>
               </p>
             )}
             {run && fresh.length > 0 && !readOnly && (
               <Panel className="mb-4">
                 <div className="mb-2 flex flex-wrap items-center gap-3">
-                  <p className="min-w-0 flex-1 basis-60 text-body-regular">Atlas a proposé {plural(fresh.length, 'tâche')} que tu n’as pas encore modifiée{fresh.length > 1 ? 's' : ''} ni approuvée{fresh.length > 1 ? 's' : ''}.</p>
+                  <p className="min-w-0 flex-1 basis-60 text-body-regular">{fresh.length > 1 ? tr`Atlas a proposé ${fresh.length} tâches que tu n’as pas encore modifiées ni approuvées.` : tr('Atlas a proposé une tâche que tu n’as pas encore modifiée ni approuvée.')}</p>
                   <Button variant="secondary" size="small" onClick={() => setOpen('discard')}>
-                    Retirer la proposition
+                    {tr('Retirer la proposition')}
                   </Button>
                 </div>
                 <RunDetails run={run} />
@@ -181,29 +180,29 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
             {!readOnly && view === 'list' && waiting.length > 0 && (
               <div className="sticky top-2 z-10 mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-3">
                 <Checkbox isSelected={chosen.length === waiting.length} isIndeterminate={chosen.length > 0 && chosen.length < waiting.length} onChange={(on) => pick(waiting.map((t) => t.id), on)}>
-                  {`${plural(waiting.length, 'tâche')} à approuver`}
+                  {tr`${plural(waiting.length, tr('tâche'))} à approuver`}
                 </Checkbox>
                 <Button className="ml-auto" size="small" disabled={!chosen.length} onClick={() => setOpen('approve')}>
-                  {chosen.length === waiting.length ? 'Approuver tout le plan' : `Approuver la sélection (${chosen.length})`}
+                  {chosen.length === waiting.length ? tr('Approuver tout le plan') : tr`Approuver la sélection (${chosen.length})`}
                 </Button>
               </div>
             )}
             {!readOnly && view === 'board' && waiting.length > 0 && (
               <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-border-button-default bg-background-primary-default p-3">
-                <p className="ps-1 text-body-medium">{plural(waiting.length, 'tâche')} à approuver</p>
+                <p className="ps-1 text-body-medium">{tr`${plural(waiting.length, tr('tâche'))} à approuver`}</p>
                 <div className="ml-auto flex flex-wrap gap-2">
                   <ButtonLink size="small" variant="secondary" href={`${base}/tasks/list`}>
-                    Lire et choisir
+                    {tr('Lire et choisir')}
                   </ButtonLink>
                   <Button size="small" onClick={() => setOpen('approve')}>
-                    Approuver tout le plan
+                    {tr('Approuver tout le plan')}
                   </Button>
                 </div>
               </div>
             )}
             {!tasks.length && !epics.length ? (
               <Panel>
-                <p className="text-body-regular text-text-secondary">Le plan est vide. Atlas peut le proposer à partir de tes documents approuvés, ou tu peux ajouter tes tâches toi-même.</p>
+                <p className="text-body-regular text-text-secondary">{tr('Le plan est vide. Atlas peut le proposer à partir de tes documents approuvés, ou tu peux ajouter tes tâches toi-même.')}</p>
               </Panel>
             ) : view === 'board' ? (
               <Board plan={data} projectId={project.id} readOnly={readOnly} ahead={ahead} onMove={move} />
@@ -214,20 +213,20 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
                   return (
                     <Panel
                       key={epic?.id ?? 'none'}
-                      title={epic?.title ?? 'Sans épic'}
+                      title={epic?.title ?? tr('Sans épic')}
                       action={
                         epic && !readOnly ? (
                           <span className="flex shrink-0 items-center">
-                            <IconButton label={`Ajouter une tâche à ${epic.title}`} icon={RiAddLine} onClick={() => { setEpicId(epic.id); setOpen('task'); }} />
-                            <IconButton label={`Modifier ${epic.title}`} icon={RiEditLine} onClick={() => setEditing({ item: epic })} />
-                            {!some.length && <IconButton label={`Supprimer ${epic.title}`} icon={RiDeleteBinLine} onClick={() => setEditing({ item: epic, deleting: true })} />}
+                            <IconButton label={tr`Ajouter une tâche à ${epic.title}`} icon={RiAddLine} onClick={() => { setEpicId(epic.id); setOpen('task'); }} />
+                            <IconButton label={tr`Modifier ${epic.title}`} icon={RiEditLine} onClick={() => setEditing({ item: epic })} />
+                            {!some.length && <IconButton label={tr`Supprimer ${epic.title}`} icon={RiDeleteBinLine} onClick={() => setEditing({ item: epic, deleting: true })} />}
                             <ShiftButtons path={`/epics/${epic.id}`} name={epic.title} first={i === 0} last={i === epics.length - 1} onMoved={reload} />
                           </span>
                         ) : undefined
                       }
                     >
                       {epic?.objective && <p className="mb-2 break-words text-body-regular text-text-secondary">{epic.objective}</p>}
-                      {some.length ? <ul className="divide-y divide-separator-border">{some.map(row)}</ul> : <p className="text-body-regular text-text-secondary">Aucune tâche.</p>}
+                      {some.length ? <ul className="divide-y divide-separator-border">{some.map(row)}</ul> : <p className="text-body-regular text-text-secondary">{tr('Aucune tâche.')}</p>}
                     </Panel>
                   );
                 })}
@@ -243,12 +242,12 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
               isOpen={open === 'approve'}
               onOpenChange={toggle('approve')}
               variant="default"
-              title={`Approuver ${plural(chosen.length, 'tâche')} ?`}
-              description="Celles dont les dépendances sont terminées deviennent prêtes. Aucun agent ne démarre sans ton ordre. Changer leur contenu demandera une nouvelle approbation."
-              confirmLabel="Approuver"
-              cancelLabel="Annuler"
-              pendingLabel="Approbation…"
-              onConfirm={() => act('approve', { tasks: chosen.map(({ id, version }) => ({ id, version })) }, 'Tâches approuvées', 'Approbation impossible')}
+              title={tr`Approuver ${plural(chosen.length, tr('tâche'))} ?`}
+              description={tr('Celles dont les dépendances sont terminées deviennent prêtes. Aucun agent ne démarre sans ton ordre. Changer leur contenu demandera une nouvelle approbation.')}
+              confirmLabel={tr('Approuver')}
+              cancelLabel={tr('Annuler')}
+              pendingLabel={tr('Approbation…')}
+              onConfirm={() => act('approve', { tasks: chosen.map(({ id, version }) => ({ id, version })) }, tr('Tâches approuvées'), tr('Approbation impossible'))}
             >
               <ul className="max-h-60 overflow-y-auto text-body-regular">
                 {chosen.map((t) => (
@@ -261,12 +260,12 @@ export function PlanPage({ view }: { view: 'list' | 'board' }) {
             <AlertDialog
               isOpen={open === 'discard'}
               onOpenChange={toggle('discard')}
-              title={`Retirer ${plural(fresh.length, 'tâche')} ?`}
-              description="Les tâches que tu as modifiées ou approuvées restent."
-              confirmLabel="Retirer"
-              cancelLabel="Annuler"
-              pendingLabel="Retrait…"
-              onConfirm={() => act('discard', { runId: run!.id }, 'Proposition retirée', 'Retrait impossible')}
+              title={tr`Retirer ${plural(fresh.length, tr('tâche'))} ?`}
+              description={tr('Les tâches que tu as modifiées ou approuvées restent.')}
+              confirmLabel={tr('Retirer')}
+              cancelLabel={tr('Annuler')}
+              pendingLabel={tr('Retrait…')}
+              onConfirm={() => act('discard', { runId: run!.id }, tr('Proposition retirée'), tr('Retrait impossible'))}
             />
           </>
         );

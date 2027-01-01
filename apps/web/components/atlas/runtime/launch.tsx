@@ -1,5 +1,5 @@
 'use client';
-import { type ExecutionSummary, isRunner, type LaunchGroupResult, type LaunchPreview, type Task } from '@atlas/shared';
+import { type ExecutionSummary, isRunner, type LaunchGroupResult, type LaunchPreview, type Task, tr } from '@atlas/shared';
 import { RiPlayLine } from '@remixicon/react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
@@ -52,28 +52,28 @@ function LaunchForm({ task, preview, close, onLaunched }: { task: Task; preview:
           )}
           {warnings.map((w) => (
             <p key={w} className="text-body-regular">
-              <strong className="text-body-medium">À savoir :</strong> {w}
+              <strong className="text-body-medium">{tr('À savoir :')}</strong> {w}
             </p>
           ))}
           {agent && !blockers.length && (
             <>
               <p className="break-words text-body-regular text-text-secondary">
-                {workspace ? `Reprend la copie de travail existante, sur la branche ${workspace.branch}.` : base && `Crée une copie de travail à partir de ${base.branch ? `la branche ${base.branch}` : 'l’état actuel'} (${base.commit.slice(0, 8)}).`} Ton dossier principal ne change pas.
-                {setupCommand && ` Lance d’abord « ${setupCommand} ».`}
+                {workspace ? tr`Reprend la copie de travail existante, sur la branche ${workspace.branch}.` : base && tr`Crée une copie de travail à partir de ${base.branch ? tr`la branche ${base.branch}` : tr('l’état actuel')} (${base.commit.slice(0, 8)}).`}{' '}{tr('Ton dossier principal ne change pas.')}
+                {setupCommand && tr` Lance d’abord « ${setupCommand} ».`}
               </p>
               <p className="text-body-regular text-text-secondary">{agent.containment}</p>
               <div className="grid gap-4 sm:grid-cols-2">
-                <ModelField agent={agent} label="Modèle demandé" value={values.model} onChange={(model) => set({ model, effort: keepEffort(agent, model, values.effort) })} error={save.fields.model} />
+                <ModelField agent={agent} label={tr('Modèle demandé')} value={values.model} onChange={(model) => set({ model, effort: keepEffort(agent, model, values.effort) })} error={save.fields.model} />
                 <EffortField agent={agent} model={values.model} value={values.effort} onChange={(v) => set({ effort: v })} />
               </div>
-              {effort && <p className="text-caption-1-regular text-text-secondary">Effort : {effort.detail}</p>}
-              <NumberField label="Durée maximale (minutes)" minValue={1} maxValue={480} value={values.timeoutMinutes} onChange={(n) => set({ timeoutMinutes: Number.isNaN(n) ? preview.defaults.timeoutMinutes : n })} isInvalid={!!save.fields.timeoutMinutes} hint={save.fields.timeoutMinutes} />
-              <Textarea label="Consignes pour cette tentative" rows={3} value={values.instructions} onChange={(instructions) => set({ instructions })} isInvalid={!!save.fields.instructions} hint={save.fields.instructions ?? 'Facultatif. La tâche approuvée est déjà transmise.'} />
+              {effort && <p className="text-caption-1-regular text-text-secondary">{tr`Effort : ${effort.detail}`}</p>}
+              <NumberField label={tr('Durée maximale (minutes)')} minValue={1} maxValue={480} value={values.timeoutMinutes} onChange={(n) => set({ timeoutMinutes: Number.isNaN(n) ? preview.defaults.timeoutMinutes : n })} isInvalid={!!save.fields.timeoutMinutes} hint={save.fields.timeoutMinutes} />
+              <Textarea label={tr('Consignes pour cette tentative')} rows={3} value={values.instructions} onChange={(instructions) => set({ instructions })} isInvalid={!!save.fields.instructions} hint={save.fields.instructions ?? tr('Facultatif. La tâche approuvée est déjà transmise.')} />
               {unmerged.length > 0 && (
                 <div>
-                  <p className="mb-2 text-body-regular">Le travail de {unmerged.join(', ')} n’est pas dans le point de départ. Fusionne-le d’abord si cette tâche en a besoin.</p>
+                  <p className="mb-2 text-body-regular">{tr`Le travail de ${unmerged.join(', ')} n’est pas dans le point de départ. Fusionne-le d’abord si cette tâche en a besoin.`}</p>
                   <Checkbox isSelected={values.allowUnmerged} onChange={(allowUnmerged) => set({ allowUnmerged })}>
-                    Lancer sans ce travail
+                    {tr('Lancer sans ce travail')}
                   </Checkbox>
                 </div>
               )}
@@ -84,10 +84,10 @@ function LaunchForm({ task, preview, close, onLaunched }: { task: Task; preview:
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Annuler
+          {tr('Annuler')}
         </Button>
         <Button type="submit" disabled={save.saving || blockers.length > 0 || (unmerged.length > 0 && !values.allowUnmerged)}>
-          {save.saving ? 'Lancement…' : 'Lancer'}
+          {save.saving ? tr('Lancement…') : tr('Lancer')}
         </Button>
       </ModalFooter>
     </form>
@@ -98,7 +98,7 @@ function LaunchDialog({ task, close, onLaunched }: { task: Task; close: () => vo
   const preview = useApi<LaunchPreview>(`/tasks/${task.id}/launch`);
   return (
     <>
-      <ModalHeader title={`Confier T-${task.number} à ${AGENT[task.agent!]}`} description={task.title} closeLabel="Fermer" />
+      <ModalHeader title={tr`Confier T-${task.number} à ${AGENT[task.agent!]}`} description={task.title} closeLabel={tr('Fermer')} />
       {preview.data ? (
         <LaunchForm task={task} preview={preview.data} close={close} onLaunched={onLaunched} />
       ) : (
@@ -116,7 +116,7 @@ export function LaunchButton({ task, again, onLaunched }: { task: Task; again?: 
   return (
     <>
       <Button size="small" leadingIcon={RiPlayLine} onClick={() => setOpen(true)}>
-        {again ? 'Relancer l’agent' : 'Lancer l’agent'}
+        {again ? tr('Relancer l’agent') : tr('Lancer l’agent')}
       </Button>
       <Modal isOpen={open} onOpenChange={setOpen} size="md">
         {({ close }) => <LaunchDialog task={task} close={close} onLaunched={onLaunched} />}
@@ -138,13 +138,13 @@ function GroupForm({ projectId, tasks, close, onDone }: { projectId: string; tas
       onSubmit={save.submit(async () => {
         const results = await api<LaunchGroupResult[]>('POST', `/projects/${projectId}/launch`, { tasks: chosen.map(({ id, version }) => ({ id, version })) });
         const started = results.filter((r) => r.executionId).length;
-        if (started) toast(started > 1 ? `${started} tâches lancées` : 'Une tâche lancée', { status: 'success' });
+        if (started) toast(started > 1 ? tr`${started} tâches lancées` : tr('Une tâche lancée'), { status: 'success' });
         setRefused(results.filter((r) => r.problem));
         await onDone();
         if (started === results.length) close();
       })}
     >
-      <ModalHeader title="Lancer les tâches prêtes" description="Chacune a sa copie de travail et les réglages par défaut de son agent. Atlas les démarre selon la limite de sessions." closeLabel="Fermer" />
+      <ModalHeader title={tr('Lancer les tâches prêtes')} description={tr('Chacune a sa copie de travail et les réglages par défaut de son agent. Atlas les démarre selon la limite de sessions.')} closeLabel={tr('Fermer')} />
       <ModalBody>
         <ul className="flex flex-col gap-3">
           {tasks.map((t) => (
@@ -155,16 +155,16 @@ function GroupForm({ projectId, tasks, close, onDone }: { projectId: string; tas
               {problem(t.id) && <p className="mt-1 text-body-2-regular text-text-error-primary">{problem(t.id)}</p>}
             </li>
           ))}
-          {!tasks.length && <li className="text-body-regular">Tout est lancé.</li>}
+          {!tasks.length && <li className="text-body-regular">{tr('Tout est lancé.')}</li>}
         </ul>
         <FormMessage>{save.message}</FormMessage>
       </ModalBody>
       <ModalFooter>
         <Button type="button" variant="secondary" onClick={close}>
-          Fermer
+          {tr('Fermer')}
         </Button>
         <Button type="submit" disabled={save.saving || !chosen.length}>
-          {save.saving ? 'Lancement…' : `Lancer (${chosen.length})`}
+          {save.saving ? tr('Lancement…') : tr`Lancer (${chosen.length})`}
         </Button>
       </ModalFooter>
     </form>
@@ -178,7 +178,7 @@ export function LaunchReady({ projectId, tasks, onDone }: { projectId: string; t
   return (
     <>
       <Button leadingIcon={RiPlayLine} onClick={() => setOpen(true)}>
-        {`Lancer les tâches prêtes (${ready.length})`}
+        {tr`Lancer les tâches prêtes (${ready.length})`}
       </Button>
       <Modal isOpen={open} onOpenChange={setOpen} size="md">
         {({ close }) => <GroupForm projectId={projectId} tasks={ready} close={close} onDone={onDone} />}

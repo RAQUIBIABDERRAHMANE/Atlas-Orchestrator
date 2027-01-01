@@ -1,12 +1,14 @@
-import type { Metadata } from 'next';
+import { later, tr } from '@atlas/shared';
 import { MetricsView } from '@/components/atlas/metrics';
 import { PageHeader } from '@/components/atlas/ui';
+import { readLanguage, titled } from '@/lib/server-language';
 
-export const metadata: Metadata = { title: 'Mesures' };
-export default function Page() {
+export const generateMetadata = titled(later('Mesures'));
+export default async function Page() {
+  await readLanguage();
   return (
     <>
-      <PageHeader title="Mesures" />
+      <PageHeader title={tr('Mesures')} />
       <MetricsView />
     </>
   );

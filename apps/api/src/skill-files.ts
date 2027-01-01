@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { closeSync, lstatSync, openSync, readdirSync, readFileSync, readSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
-import type { SkillContent } from '@atlas/shared';
+import { type SkillContent, tr } from '@atlas/shared';
 
 export const MAIN = 'SKILL.md';
 const MAX_FILES = 500;
@@ -41,13 +41,13 @@ function walk(root: string): { path: string; full: string; size: number }[] {
       if (SKIP.test(name)) continue;
       const full = path.join(folder, name);
       const s = lstatSync(full);
-      if (s.isSymbolicLink()) throw new SkillProblem(`Elle contient un lien vers un autre endroit (${prefix}${name}).`);
+      if (s.isSymbolicLink()) throw new SkillProblem(tr`Elle contient un lien vers un autre endroit (${prefix}${name}).`);
       if (s.isDirectory()) visit(full, `${prefix}${name}/`);
       else if (s.isFile()) {
         bytes += s.size;
         found.push({ path: `${prefix}${name}`, full, size: s.size });
-        if (found.length > MAX_FILES) throw new SkillProblem(`Elle contient plus de ${MAX_FILES} fichiers.`);
-        if (bytes > MAX_BYTES) throw new SkillProblem(`Elle dépasse ${MAX_BYTES / 1_000_000} Mo.`);
+        if (found.length > MAX_FILES) throw new SkillProblem(tr`Elle contient plus de ${MAX_FILES} fichiers.`);
+        if (bytes > MAX_BYTES) throw new SkillProblem(tr`Elle dépasse ${MAX_BYTES / 1_000_000} Mo.`);
       }
     }
   };
@@ -67,7 +67,7 @@ export function problemOf(root: string): string | null {
     walk(root);
     return null;
   } catch (error) {
-    return error instanceof SkillProblem ? error.message : 'Elle ne peut pas être lue.';
+    return error instanceof SkillProblem ? error.message : tr('Elle ne peut pas être lue.');
   }
 }
 /** The header of a SKILL.md; null when there is none here. */

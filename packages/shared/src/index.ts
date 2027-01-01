@@ -1,10 +1,10 @@
 import { z } from 'zod';
-import { LANGUAGES } from './i18n.js';
+import { LANGUAGES, later, tr } from './i18n.js';
 
 export * from './i18n.js';
 
 /** Of this Atlas. A test keeps it equal to the one of the packages. */
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 export interface Releases {
   version: string;
   /** Null for a copy that is published nowhere. */
@@ -25,8 +25,8 @@ const absolutePath = z
   .string()
   .trim()
   .max(500)
-  .refine((p) => /^[A-Za-z]:[\\/]/.test(p) || /^\/(?!\/)/.test(p), 'Indique un chemin absolu, par exemple D:\\mon-projet.')
-  .refine((p) => !p.split(/[\\/]/).includes('..'), 'Le chemin ne doit pas contenir « .. ».');
+  .refine((p) => /^[A-Za-z]:[\\/]/.test(p) || /^\/(?!\/)/.test(p), later('Indique un chemin absolu, par exemple D:\\mon-projet.'))
+  .refine((p) => !p.split(/[\\/]/).includes('..'), later('Le chemin ne doit pas contenir « .. ».'));
 const optionalPath = z.union([z.literal('').transform(() => null), z.null(), absolutePath]);
 
 const branchName = z
@@ -34,14 +34,14 @@ const branchName = z
   .trim()
   .min(1)
   .max(200)
-  .regex(/^(?![-/.])(?!.*(\.\.|\/\/|@\{))[^\s~^:?*[\\]+(?<![/.])$/, 'Nom de branche invalide.');
+  .regex(/^(?![-/.])(?!.*(\.\.|\/\/|@\{))[^\s~^:?*[\\]+(?<![/.])$/, later('Nom de branche invalide.'));
 const branches = z.array(branchName).max(20).transform((b) => [...new Set(b)]);
 
-const commandLine = z.string().trim().max(500).regex(/^[^\r\n]*$/, 'Écris la commande sur une seule ligne.');
+const commandLine = z.string().trim().max(500).regex(/^[^\r\n]*$/, later('Écris la commande sur une seule ligne.'));
 const projectCheck = z.strictObject({
-  name: z.string().trim().min(1, 'Donne un nom à chaque vérification.').max(60),
+  name: z.string().trim().min(1, later('Donne un nom à chaque vérification.')).max(60),
   // Atlas passes the command in a variable, where Windows does not expand a second one.
-  command: commandLine.min(1, 'Écris la commande de chaque vérification.').regex(/^[^%]*$/, 'Le signe % n’est pas accepté dans une vérification.'),
+  command: commandLine.min(1, later('Écris la commande de chaque vérification.')).regex(/^[^%]*$/, later('Le signe % n’est pas accepté dans une vérification.')),
   /** False runs it with the owner's rights, for a command that needs the Internet or another folder. */
   isolated: z.boolean().default(true),
 });
@@ -51,20 +51,20 @@ export const projectCheckSchema = projectCheck;
 
 /** How to show the website of a project. Without a command or a folder, Atlas looks by itself. */
 const projectPreview = z.strictObject({
-  command: z.union([z.literal('').transform(() => null), z.null(), commandLine.regex(/^[^%]*$/, 'Le signe % n’est pas accepté ici.')]),
-  folder: z.union([z.literal('').transform(() => null), z.null(), z.string().trim().max(300).regex(/^(?![\\/])(?!.*(^|[\\/])\.\.([\\/]|$))[^:*?"<>|\r\n]+$/, 'Indique un dossier du projet, par exemple « dist ».')]),
+  command: z.union([z.literal('').transform(() => null), z.null(), commandLine.regex(/^[^%]*$/, later('Le signe % n’est pas accepté ici.'))]),
+  folder: z.union([z.literal('').transform(() => null), z.null(), z.string().trim().max(300).regex(/^(?![\\/])(?!.*(^|[\\/])\.\.([\\/]|$))[^:*?"<>|\r\n]+$/, later('Indique un dossier du projet, par exemple « dist ».'))]),
   isolated: z.boolean().default(true),
 });
 export type ProjectPreview = z.output<typeof projectPreview>;
 
 const projectFields = {
-  name: z.string().trim().min(1, 'Donne un nom au projet.').max(120),
+  get name() { return z.string().trim().min(1, tr('Donne un nom au projet.')).max(120); },
   description: z.string().trim().max(5000),
   status: z.enum(EDITABLE_PROJECT_STATUSES),
   repositoryPath: optionalPath,
   /** Null means the global setting applies. */
   protectedBranches: branches.nullable(),
-  checks: z.array(projectCheck).max(6, '6 vérifications au maximum.').refine((c) => new Set(c.map((x) => x.name.toLowerCase())).size === c.length, 'Donne un nom différent à chaque vérification.'),
+  get checks() { return z.array(projectCheck).max(6, tr('6 vérifications au maximum.')).refine((c) => new Set(c.map((x) => x.name.toLowerCase())).size === c.length, tr('Donne un nom différent à chaque vérification.')); },
   preview: projectPreview,
   /** Run once in each new working copy, before the agent starts. */
   setupCommand: z.union([z.literal('').transform(() => null), z.null(), commandLine.min(1)]),
@@ -106,40 +106,40 @@ export interface Project {
 
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];
 const WITHOUT_XHIGH = ['low', 'medium', 'high', 'max'];
-const CREDITS = 'Fable peut demander des crédits d’usage en plus de l’abonnement.';
+const CREDITS = later('Fable peut demander des crédits d’usage en plus de l’abonnement.');
 /**
  * Claude Code cannot list its models, so Atlas keeps the list. Each version answered, or was refused only for
  * lack of credits (Fable), on 2026-12-29. The four short names always follow the latest version.
  */
 export const CLAUDE_MODELS: AgentModel[] = [
-  { id: 'sonnet', name: 'Sonnet (dernière version)', efforts: EFFORTS },
+  { id: 'sonnet', get name() { return tr('Sonnet (dernière version)'); }, efforts: EFFORTS },
   { id: 'claude-sonnet-5-6', name: 'Sonnet 5.6', efforts: EFFORTS },
   { id: 'claude-sonnet-5-5', name: 'Sonnet 5.5', efforts: EFFORTS },
   { id: 'claude-sonnet-5', name: 'Sonnet 5', efforts: EFFORTS },
   { id: 'claude-sonnet-4-6', name: 'Sonnet 4.6', efforts: WITHOUT_XHIGH },
-  { id: 'opus', name: 'Opus (dernière version)', efforts: EFFORTS },
+  { id: 'opus', get name() { return tr('Opus (dernière version)'); }, efforts: EFFORTS },
   { id: 'claude-opus-5-6', name: 'Opus 5.6', efforts: EFFORTS },
   { id: 'claude-opus-5-5', name: 'Opus 5.5', efforts: EFFORTS },
   { id: 'claude-opus-5', name: 'Opus 5', efforts: EFFORTS },
   { id: 'claude-opus-4-8', name: 'Opus 4.8', efforts: EFFORTS },
   { id: 'claude-opus-4-7', name: 'Opus 4.7', efforts: EFFORTS },
   { id: 'claude-opus-4-6', name: 'Opus 4.6', efforts: WITHOUT_XHIGH },
-  { id: 'fable', name: 'Fable (dernière version)', efforts: EFFORTS, note: CREDITS },
+  { id: 'fable', get name() { return tr('Fable (dernière version)'); }, efforts: EFFORTS, note: CREDITS },
   { id: 'claude-fable-5-2', name: 'Fable 5.2', efforts: EFFORTS, note: CREDITS },
   { id: 'claude-fable-5-1', name: 'Fable 5.1', efforts: EFFORTS, note: CREDITS },
   { id: 'claude-fable-5', name: 'Fable 5', efforts: EFFORTS, note: CREDITS },
-  { id: 'haiku', name: 'Haiku (dernière version)', efforts: EFFORTS },
+  { id: 'haiku', get name() { return tr('Haiku (dernière version)'); }, efforts: EFFORTS },
   { id: 'claude-haiku-5-5', name: 'Haiku 5.5', efforts: EFFORTS },
-  { id: 'claude-haiku-4-5', name: 'Haiku 4.5', efforts: [], note: 'Haiku 4.5 n’a pas de réglage d’effort.' },
+  { id: 'claude-haiku-4-5', name: 'Haiku 4.5', efforts: [], get note() { return tr('Haiku 4.5 n’a pas de réglage d’effort.'); } },
 ];
 /** Readable name of a model; Claude Code may add a date to the one it reports. Other names stay as they are. */
 export const modelLabel = (id: string) => CLAUDE_MODELS.find((m) => m.id === id || id.startsWith(`${m.id}-20`))?.name ?? id;
 export const ASSISTANT_EFFORTS = ['low', 'medium', 'high'] as const;
 
 /** Starts with a letter or digit, so it can never be read as an option. */
-const modelName = z.string().trim().regex(/^[A-Za-z0-9][\w.:[\]-]{0,99}$/, 'Nom de modèle invalide.');
-const effortName = z.string().trim().regex(/^[a-z]{1,20}$/, 'Effort invalide.');
-const timeoutMinutes = z.number().int().min(1, 'Une minute au minimum.').max(480, '8 heures au maximum.');
+const modelName = z.string().trim().regex(/^[A-Za-z0-9][\w.:[\]-]{0,99}$/, later('Nom de modèle invalide.'));
+const effortName = z.string().trim().regex(/^[a-z]{1,20}$/, later('Effort invalide.'));
+const timeoutMinutes = z.number().int().min(1, later('Une minute au minimum.')).max(480, later('8 heures au maximum.'));
 
 export const settingsSchema = z.strictObject({
   /** Of the interface, and of what Atlas writes in it. An answer in the chat follows the language of the message. */
@@ -161,8 +161,8 @@ export const settingsSchema = z.strictObject({
   /** New attempts Atlas may start by itself after a technical failure. */
   automaticRetries: z.number().int().min(0).max(3),
   /** Minutes without any output before Atlas reports a session as silent. It never stops it. */
-  stallMinutes: z.number().int().min(1, 'Une minute au minimum.').max(240, '4 heures au maximum.'),
-  checkTimeoutMinutes: z.number().int().min(1, 'Une minute au minimum.').max(120, '2 heures au maximum.'),
+  stallMinutes: z.number().int().min(1, later('Une minute au minimum.')).max(240, later('4 heures au maximum.')),
+  checkTimeoutMinutes: z.number().int().min(1, later('Une minute au minimum.')).max(120, later('2 heures au maximum.')),
 });
 export type Settings = z.output<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = {
@@ -248,58 +248,58 @@ export const AUDIT_ACTIONS = [
 export type AuditAction = (typeof AUDIT_ACTIONS)[number];
 /** What the history shows. */
 export const ACTIONS: Record<AuditAction, string> = {
-  'project.created': 'Projet créé',
-  'project.updated': 'Projet modifié',
-  'project.archived': 'Projet archivé',
-  'project.reopened': 'Projet rouvert',
-  'item.decided': 'Élément tranché',
-  'document.saved': 'Nouvelle version',
-  'document.submitted': 'Envoyé en relecture',
-  'document.returned': 'Remis en brouillon',
-  'document.approved': 'Document approuvé',
-  'document.rejected': 'Version refusée',
-  'plan.proposed': 'Plan proposé',
-  'plan.discarded': 'Proposition retirée',
-  'milestone.created': 'Jalon ajouté',
-  'milestone.updated': 'Jalon modifié',
-  'milestone.deleted': 'Jalon supprimé',
-  'epic.created': 'Épic ajouté',
-  'epic.updated': 'Épic modifié',
-  'epic.deleted': 'Épic supprimé',
-  'task.created': 'Tâche ajoutée',
-  'task.updated': 'Tâche modifiée',
-  'task.deleted': 'Tâche supprimée',
-  'task.approved': 'Tâche approuvée',
-  'task.moved': 'Tâche déplacée',
-  'recap.confirmed': 'Récapitulatif confirmé',
-  'autopilot.on': 'Atlas mène le projet',
-  'autopilot.off': 'Atlas ne mène plus le projet',
-  'command.allowed': 'Commande autorisée',
-  'command.refused': 'Commande refusée',
-  'command.withdrawn': 'Autorisation retirée',
-  'work.combined': 'Travail réuni aux autres',
-  'work.removed': 'Travail retiré de l’ensemble',
-  'work.merged': 'Travail fusionné dans ta branche',
-  'work.unmerged': 'Fusion annulée',
-  'work.sent': 'Travail envoyé sur GitHub',
-  'settings.updated': 'Réglages modifiés',
-  'data.saved': 'Données sauvegardées',
-  'data.restored': 'Données restaurées',
-  'project.exported': 'Projet exporté',
-  'skill.added': 'Compétence ajoutée',
-  'skill.updated': 'Compétence modifiée',
-  'skill.removed': 'Compétence retirée',
-  'execution.launched': 'Agent lancé',
-  'execution.stopped': 'Arrêt demandé',
-  'execution.ended': 'Travail d’un agent terminé',
-  'execution.stalled': 'Agent silencieux',
-  'check.started': 'Vérifications lancées',
-  'check.ended': 'Vérification terminée',
-  'review.recorded': 'Revue enregistrée',
-  'workspace.cleaned': 'Copie de travail nettoyée',
-  'workspace.removed': 'Copie de travail retirée',
-  'runtime.paused': 'Mise en pause',
-  'runtime.resumed': 'Reprise',
+  get 'project.created'() { return tr('Projet créé'); },
+  get 'project.updated'() { return tr('Projet modifié'); },
+  get 'project.archived'() { return tr('Projet archivé'); },
+  get 'project.reopened'() { return tr('Projet rouvert'); },
+  get 'item.decided'() { return tr('Élément tranché'); },
+  get 'document.saved'() { return tr('Nouvelle version'); },
+  get 'document.submitted'() { return tr('Envoyé en relecture'); },
+  get 'document.returned'() { return tr('Remis en brouillon'); },
+  get 'document.approved'() { return tr('Document approuvé'); },
+  get 'document.rejected'() { return tr('Version refusée'); },
+  get 'plan.proposed'() { return tr('Plan proposé'); },
+  get 'plan.discarded'() { return tr('Proposition retirée'); },
+  get 'milestone.created'() { return tr('Jalon ajouté'); },
+  get 'milestone.updated'() { return tr('Jalon modifié'); },
+  get 'milestone.deleted'() { return tr('Jalon supprimé'); },
+  get 'epic.created'() { return tr('Épic ajouté'); },
+  get 'epic.updated'() { return tr('Épic modifié'); },
+  get 'epic.deleted'() { return tr('Épic supprimé'); },
+  get 'task.created'() { return tr('Tâche ajoutée'); },
+  get 'task.updated'() { return tr('Tâche modifiée'); },
+  get 'task.deleted'() { return tr('Tâche supprimée'); },
+  get 'task.approved'() { return tr('Tâche approuvée'); },
+  get 'task.moved'() { return tr('Tâche déplacée'); },
+  get 'recap.confirmed'() { return tr('Récapitulatif confirmé'); },
+  get 'autopilot.on'() { return tr('Atlas mène le projet'); },
+  get 'autopilot.off'() { return tr('Atlas ne mène plus le projet'); },
+  get 'command.allowed'() { return tr('Commande autorisée'); },
+  get 'command.refused'() { return tr('Commande refusée'); },
+  get 'command.withdrawn'() { return tr('Autorisation retirée'); },
+  get 'work.combined'() { return tr('Travail réuni aux autres'); },
+  get 'work.removed'() { return tr('Travail retiré de l’ensemble'); },
+  get 'work.merged'() { return tr('Travail fusionné dans ta branche'); },
+  get 'work.unmerged'() { return tr('Fusion annulée'); },
+  get 'work.sent'() { return tr('Travail envoyé sur GitHub'); },
+  get 'settings.updated'() { return tr('Réglages modifiés'); },
+  get 'data.saved'() { return tr('Données sauvegardées'); },
+  get 'data.restored'() { return tr('Données restaurées'); },
+  get 'project.exported'() { return tr('Projet exporté'); },
+  get 'skill.added'() { return tr('Compétence ajoutée'); },
+  get 'skill.updated'() { return tr('Compétence modifiée'); },
+  get 'skill.removed'() { return tr('Compétence retirée'); },
+  get 'execution.launched'() { return tr('Agent lancé'); },
+  get 'execution.stopped'() { return tr('Arrêt demandé'); },
+  get 'execution.ended'() { return tr('Travail d’un agent terminé'); },
+  get 'execution.stalled'() { return tr('Agent silencieux'); },
+  get 'check.started'() { return tr('Vérifications lancées'); },
+  get 'check.ended'() { return tr('Vérification terminée'); },
+  get 'review.recorded'() { return tr('Revue enregistrée'); },
+  get 'workspace.cleaned'() { return tr('Copie de travail nettoyée'); },
+  get 'workspace.removed'() { return tr('Copie de travail retirée'); },
+  get 'runtime.paused'() { return tr('Mise en pause'); },
+  get 'runtime.resumed'() { return tr('Reprise'); },
 };
 export interface AuditEvent {
   id: number;
@@ -431,13 +431,13 @@ export interface MessageHit {
 }
 export const sendMessageSchema = z
   .strictObject({
-    content: z.string().trim().max(20_000, 'Message trop long (20 000 caractères au maximum).').default(''),
-    files: z.array(z.uuid()).max(MAX_FILES, `${MAX_FILES} fichiers au maximum par message.`).default([]),
+    content: z.string().trim().max(20_000, later('Message trop long (20 000 caractères au maximum).')).default(''),
+    files: z.array(z.uuid()).max(MAX_FILES, later('10 fichiers au maximum par message.')).default([]),
   })
-  .refine((m) => m.content || m.files.length, { path: ['content'], message: 'Écris un message.' });
-export const fileNameSchema = z.object({ name: z.string().trim().min(1, 'Donne un nom au fichier.').max(1000) });
-export const attachFilesSchema = z.strictObject({ files: z.array(z.uuid()).min(1).max(MAX_FILES), tasks: z.array(z.uuid()).min(1, 'Choisis au moins une tâche.').max(500) });
-export const renameSchema = z.strictObject({ title: z.string().trim().min(1, 'Donne un titre.').max(120) });
+  .refine((m) => m.content || m.files.length, { path: ['content'], message: later('Écris un message.') });
+export const fileNameSchema = z.object({ name: z.string().trim().min(1, later('Donne un nom au fichier.')).max(1000) });
+export const attachFilesSchema = z.strictObject({ files: z.array(z.uuid()).min(1).max(MAX_FILES), tasks: z.array(z.uuid()).min(1, later('Choisis au moins une tâche.')).max(500) });
+export const renameSchema = z.strictObject({ title: z.string().trim().min(1, later('Donne un titre.')).max(120) });
 /** Ways of working that the owner gives to the coding agents, in every project. */
 export const SKILL_SOURCES = ['pc', 'github', 'own'] as const;
 export type SkillSource = (typeof SKILL_SOURCES)[number];
@@ -488,13 +488,13 @@ export interface SkillPreview {
   commit: string;
   skills: (Omit<SkillContent, 'text'> & { key: string; folder: string; text: string; installed: boolean; problem: string | null })[];
 }
-const skillName = z.string().trim().min(1, 'Donne un nom.').max(64, '64 caractères au maximum.').regex(/[\p{L}\p{N}]/u, 'Utilise au moins une lettre.');
-const skillDescription = z.string().trim().min(1, 'Dis quand l’agent doit l’utiliser.').max(1000, '1 000 caractères au maximum.');
-export const createSkillSchema = z.strictObject({ name: skillName, description: skillDescription, instructions: z.string().trim().min(1, 'Écris les instructions.').max(100_000, 'Texte trop long (100 000 caractères au maximum).') });
+const skillName = z.string().trim().min(1, later('Donne un nom.')).max(64, later('64 caractères au maximum.')).regex(/[\p{L}\p{N}]/u, later('Utilise au moins une lettre.'));
+const skillDescription = z.string().trim().min(1, later('Dis quand l’agent doit l’utiliser.')).max(1000, later('1 000 caractères au maximum.'));
+export const createSkillSchema = z.strictObject({ name: skillName, description: skillDescription, instructions: z.string().trim().min(1, later('Écris les instructions.')).max(100_000, later('Texte trop long (100 000 caractères au maximum).')) });
 export const updateSkillSchema = createSkillSchema.extend({ version: z.number().int().positive() });
 export const installLocalSkillSchema = z.strictObject({ key: z.string().min(1).max(100) });
-export const previewSkillsSchema = z.strictObject({ url: z.string().trim().min(1, 'Colle une adresse GitHub.').max(500) });
-export const installSkillsSchema = z.strictObject({ token: z.uuid(), keys: z.array(z.string().max(500)).min(1, 'Choisis au moins une compétence.').max(100) });
+export const previewSkillsSchema = z.strictObject({ url: z.string().trim().min(1, later('Colle une adresse GitHub.')).max(500) });
+export const installSkillsSchema = z.strictObject({ token: z.uuid(), keys: z.array(z.string().max(500)).min(1, later('Choisis au moins une compétence.')).max(100) });
 
 export const searchSchema = z.object({ q: z.string().trim().min(1).max(200) });
 
@@ -515,11 +515,11 @@ export interface DiscoveryItem {
 export const decideItemSchema = z.strictObject({
   status: z.enum(['confirmed', 'dismissed']),
   kind: z.enum(ITEM_KINDS).optional(),
-  text: z.string().trim().min(1, 'Le texte est vide.').max(2000).optional(),
+  text: z.string().trim().min(1, later('Le texte est vide.')).max(2000).optional(),
 });
 /** What the owner filled in under the conversation. Recorded together, then sent to Atlas as one message. */
 export const answerQuestionsSchema = z.strictObject({
-  answers: z.array(z.strictObject({ id: z.number().int().positive(), answer: z.string().trim().min(1, 'La réponse est vide.').max(2000) })).min(1, 'Réponds à au moins une question.').max(50),
+  answers: z.array(z.strictObject({ id: z.number().int().positive(), answer: z.string().trim().min(1, later('La réponse est vide.')).max(2000) })).min(1, later('Réponds à au moins une question.')).max(50),
 });
 export const confirmItemsSchema = z.strictObject({
   /** Exactly what the owner saw: an element changed since then is refused. */
@@ -532,11 +532,11 @@ export type DocumentType = (typeof DOCUMENT_TYPES)[number];
 export const DOCUMENT_LABELS: Record<DocumentType, string> = {
   prd: 'PRD',
   architecture: 'Architecture',
-  'data-model': 'Modèle de données',
+  get 'data-model'() { return tr('Modèle de données'); },
   api: 'API',
-  security: 'Sécurité',
-  test: 'Plan de test',
-  deployment: 'Déploiement',
+  get security() { return tr('Sécurité'); },
+  get test() { return tr('Plan de test'); },
+  get deployment() { return tr('Déploiement'); },
 };
 export type DocumentStatus = 'Draft' | 'In Review' | 'Approved' | 'Superseded';
 export interface DocumentVersion {
@@ -569,13 +569,13 @@ export interface DocumentContent extends DocumentVersion {
 export const saveDocumentSchema = z.strictObject({
   /** Latest version the owner saw; 0 when the document does not exist yet. */
   baseNumber: z.number().int().min(0),
-  content: z.string().trim().min(1, 'Le document est vide.').max(400_000, 'Document trop long.'),
+  content: z.string().trim().min(1, later('Le document est vide.')).max(400_000, later('Document trop long.')),
   changeSummary: z.string().trim().max(500).default(''),
 });
 export const draftDocumentSchema = z.strictObject({ instructions: z.string().trim().max(5000).default('') });
 /** Several documents asked for together, written one after the other, the PRD first. */
 export const batchSchema = z.strictObject({
-  types: z.array(z.enum(DOCUMENT_TYPES)).min(1, 'Choisis au moins un document.').max(DOCUMENT_TYPES.length).refine((t) => new Set(t).size === t.length, 'Un document est choisi deux fois.'),
+  types: z.array(z.enum(DOCUMENT_TYPES)).min(1, later('Choisis au moins un document.')).max(DOCUMENT_TYPES.length).refine((t) => new Set(t).size === t.length, later('Un document est choisi deux fois.')),
   instructions: z.string().trim().max(5000).default(''),
 });
 export interface DocumentBatch {
@@ -591,8 +591,8 @@ export interface DocumentComment {
   comment: string;
 }
 export const documentCommentSchema = z.strictObject({
-  quote: z.string().trim().min(1, 'Sélectionne un passage du document.').max(2000, 'Sélectionne un passage plus court.'),
-  comment: z.string().trim().min(1, 'Écris ta remarque.').max(2000),
+  quote: z.string().trim().min(1, later('Sélectionne un passage du document.')).max(2000, later('Sélectionne un passage plus court.')),
+  comment: z.string().trim().min(1, later('Écris ta remarque.')).max(2000),
 });
 /** What Atlas understood of the project, and the documents it suggests. */
 export interface Recap {
@@ -613,7 +613,7 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const PRIORITIES = ['P0', 'P1', 'P2'] as const;
 export const AGENTS = ['claude', 'codex', 'antigravity', 'owner'] as const;
 export type Agent = (typeof AGENTS)[number];
-export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', owner: 'Toi' };
+export const AGENT_LABELS: Record<Agent, string> = { claude: 'Claude Code', codex: 'Codex', antigravity: 'Antigravity', get owner() { return tr('Toi'); } };
 export const SIZES = ['S', 'M', 'L'] as const;
 export const RISKS = ['low', 'medium', 'high'] as const;
 
@@ -714,9 +714,9 @@ export interface TaskTransition {
 
 const uuid = z.uuid();
 const milestoneFields = {
-  title: z.string().trim().min(1, 'Donne un titre.').max(200),
+  get title() { return z.string().trim().min(1, tr('Donne un titre.')).max(200); },
   description: z.string().trim().max(2000),
-  targetDate: z.union([z.literal('').transform(() => null), z.null(), z.iso.date('Date invalide.')]),
+  get targetDate() { return z.union([z.literal('').transform(() => null), z.null(), z.iso.date(tr('Date invalide.'))]); },
 };
 export const createMilestoneSchema = z.strictObject({ title: milestoneFields.title, description: milestoneFields.description.default(''), targetDate: milestoneFields.targetDate.default(null) });
 export const updateMilestoneSchema = z.strictObject({ version, ...z.object(milestoneFields).partial().shape });
@@ -727,14 +727,14 @@ export const updateEpicSchema = z.strictObject({ version, ...z.object(epicFields
 const taskFields = {
   title: milestoneFields.title,
   description: z.string().trim().max(10_000),
-  acceptanceCriteria: z.array(z.string().trim().min(1).max(1000)).max(30, '30 critères au maximum.'),
+  get acceptanceCriteria() { return z.array(z.string().trim().min(1).max(1000)).max(30, tr('30 critères au maximum.')); },
   priority: z.enum(PRIORITIES),
   agent: z.enum(AGENTS).nullable(),
   epicId: uuid.nullable(),
   milestoneId: uuid.nullable(),
   size: z.enum(SIZES).nullable(),
   risk: z.enum(RISKS).nullable(),
-  labels: z.array(z.string().trim().min(1).max(40)).max(10, '10 étiquettes au maximum.').transform((l) => [...new Set(l)]),
+  get labels() { return z.array(z.string().trim().min(1).max(40)).max(10, tr('10 étiquettes au maximum.')).transform((l) => [...new Set(l)]); },
   dependsOn: z.array(uuid).max(50).transform((d) => [...new Set(d)]),
 };
 export const createTaskSchema = z.strictObject({
@@ -754,7 +754,7 @@ export const updateTaskSchema = z.strictObject({ version, ...z.object(taskFields
 export const shiftSchema = z.strictObject({ direction: z.enum(['up', 'down']) });
 export const approveTasksSchema = z.strictObject({
   /** Exactly what the owner saw: a task changed since then is refused. */
-  tasks: z.array(z.strictObject({ id: uuid, version })).min(1, 'Choisis au moins une tâche.').max(500),
+  tasks: z.array(z.strictObject({ id: uuid, version })).min(1, later('Choisis au moins une tâche.')).max(500),
   /** Atlas then starts the agents by itself. */
   start: z.boolean().default(false),
   /** The proposed checks the owner saw and keeps. */
@@ -771,13 +771,13 @@ export const moveTaskSchema = z
   .strictObject({ version, to: z.enum(TASK_STATUSES), reason: note, unblockCondition: note, evidence: note, override: z.boolean().default(false) })
   .superRefine((m, ctx) => {
     const need = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
-    if (m.to === 'Blocked' && !m.reason) need('reason', 'Indique ce qui bloque.');
-    if (m.to === 'Done' && !m.override && !m.evidence) need('evidence', 'Indique la preuve : test, résultat, lien.');
-    if (m.to === 'Done' && m.override && !m.reason) need('reason', 'Explique pourquoi tu acceptes sans preuve.');
+    if (m.to === 'Blocked' && !m.reason) need('reason', tr('Indique ce qui bloque.'));
+    if (m.to === 'Done' && !m.override && !m.evidence) need('evidence', tr('Indique la preuve : test, résultat, lien.'));
+    if (m.to === 'Done' && m.override && !m.reason) need('reason', tr('Explique pourquoi tu acceptes sans preuve.'));
   });
 
 /** Finishes a task that only the owner can do, usually a decision. The answer is its evidence. */
-export const answerTaskSchema = z.strictObject({ version, answer: z.string().trim().min(1, 'Écris ta réponse.').max(5000) });
+export const answerTaskSchema = z.strictObject({ version, answer: z.string().trim().min(1, later('Écris ta réponse.')).max(5000) });
 /** True for a task the owner does alone, from the moment it can start. */
 export const isOwnerAnswer = (t: Pick<Task, 'agent' | 'attempts' | 'status'>) => t.agent === 'owner' && !t.attempts && ['Ready', 'In Progress', 'In Review', 'Testing'].includes(t.status);
 
@@ -1056,7 +1056,7 @@ const launchOptions = {
 };
 export const launchSchema = z.strictObject({ version, ...launchOptions });
 export type LaunchRequest = z.input<typeof launchSchema>;
-export const launchGroupSchema = z.strictObject({ tasks: z.array(z.strictObject({ id: uuid, version })).min(1, 'Choisis au moins une tâche.').max(50) });
+export const launchGroupSchema = z.strictObject({ tasks: z.array(z.strictObject({ id: uuid, version })).min(1, later('Choisis au moins une tâche.')).max(50) });
 export interface LaunchPreview {
   /** Reasons that forbid a launch; empty when it is possible. */
   blockers: string[];
@@ -1245,7 +1245,7 @@ export const reviewSchema = z
     feedback: z.string().trim().max(10_000).default(''),
     overrideReason: z.string().trim().max(2000).default(''),
   })
-  .refine((r) => r.result === 'Approved' || r.feedback || r.criteria.some((c) => c.verdict === 'unmet' && c.note), { path: ['feedback'], message: 'Explique ce qui ne va pas : l’agent recevra ce texte.' });
+  .refine((r) => r.result === 'Approved' || r.feedback || r.criteria.some((c) => c.verdict === 'unmet' && c.note), { path: ['feedback'], message: later('Explique ce qui ne va pas : l’agent recevra ce texte.') });
 export type ReviewRequest = z.input<typeof reviewSchema>;
 
 export const ATTENTION_KINDS = ['command', 'question', 'approval', 'review', 'blocked', 'silent', 'idle', 'held', 'prerequisite'] as const;

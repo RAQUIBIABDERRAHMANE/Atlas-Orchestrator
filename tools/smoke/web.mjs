@@ -14,6 +14,7 @@ import { filesChecks } from './files.mjs';
 import { conflictChecks } from './conflict.mjs';
 import { pilotChecks } from './pilot.mjs';
 import { reviewChecks } from './review.mjs';
+import { languageChecks } from './languages.mjs';
 import { motionChecks } from './motion.mjs';
 import { runtimeChecks } from './runtime.mjs';
 import { prepareSkills, skillsChecks } from './skills.mjs';
@@ -41,6 +42,7 @@ const env = {
   ATLAS_CLAUDE_PATH: path.join(root, 'tools/fakes/claude.mjs'),
   ATLAS_CODEX_PATH: path.join(root, 'tools/fakes/codex.mjs'),
   ATLAS_WORKTREES_PATH: path.join(temp, 'worktrees'),
+  ATLAS_LANGUAGE: 'fr',
 };
 const next = path.join(root, 'node_modules/next/dist/bin/next');
 const processes = [];
@@ -470,6 +472,7 @@ run: try {
     await shot(`${name}-mobile`);
     check(`${name} fits a phone`, await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
   }
+  await languageChecks({ ...tools, root, shots });
   noErrors();
   check(`no request leaves the PC ${foreign.join(' | ')}`, foreign.length === 0);
 
