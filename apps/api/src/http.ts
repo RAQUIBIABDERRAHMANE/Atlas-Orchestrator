@@ -1,5 +1,5 @@
 import { type ArgumentsHost, BadRequestException, Catch, type ExceptionFilter, HttpException, Logger, type PipeTransform } from '@nestjs/common';
-import type { ApiError } from '@atlas/shared';
+import { type ApiError, language, t } from '@atlas/shared';
 import type { NextFunction, Request, Response } from 'express';
 import type { z } from 'zod';
 
@@ -10,8 +10,8 @@ export class ZodPipe<T extends z.ZodType> implements PipeTransform<unknown, z.ou
     const parsed = this.schema.safeParse(value);
     if (parsed.success) return parsed.data;
     const fields: Record<string, string> = {};
-    for (const issue of parsed.error.issues) fields[String(issue.path[0] ?? '_')] ??= issue.message;
-    throw new BadRequestException({ message: 'Certaines valeurs sont invalides.', fields } satisfies ApiError);
+    for (const issue of parsed.error.issues) fields[String(issue.path[0] ?? '_')] ??= t(issue.message);
+    throw new BadRequestException({ message: t('Certaines valeurs sont invalides.'), fields } satisfies ApiError);
   }
 }
 
@@ -48,6 +48,8 @@ export function localOnly(ports: number[]) {
     const forwarded = req.headers['x-forwarded-host'];
     const hostOk = hosts.has(req.headers.host ?? '') && (forwarded === undefined || hosts.has(String(forwarded)));
     const originOk = req.headers.origin === undefined || origins.has(req.headers.origin);
+    // The island has no button to load itself again: it does when this changes.
+    res.setHeader('x-atlas-language', language());
     if (hostOk && originOk) return next();
     res.status(403).json({ message: 'Atlas répond uniquement aux requêtes locales.' } satisfies ApiError);
   };

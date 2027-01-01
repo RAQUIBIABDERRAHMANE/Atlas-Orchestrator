@@ -249,7 +249,7 @@ export class Chat {
     const commands = sql.prepare("SELECT c.command, t.number FROM command_requests c JOIN tasks t ON t.id = c.task_id WHERE c.project_id = ? AND c.status = 'Waiting'").all(projectId).map((r) => `- L’agent de T-${r.number} attend l’accord du propriétaire pour une commande.`);
     const finished = sql
       .prepare(
-        `SELECT t.number, t.status, c.problem, (SELECT group_concat(k.name || ' : ' || k.status, ', ') FROM check_runs k WHERE k.batch = (SELECT batch FROM check_runs WHERE task_id = t.id ORDER BY rowid DESC LIMIT 1)) AS checks
+        `SELECT t.number, t.status, c.problem, (SELECT group_concat(k.name || ' : ' || k.status, ', ') FROM check_runs k WHERE k.batch = (SELECT batch FROM check_runs WHERE task_id = t.id AND preview = 0 ORDER BY rowid DESC LIMIT 1)) AS checks
          FROM tasks t LEFT JOIN combined_work c ON c.task_id = t.id AND c.removed_at IS NULL WHERE t.project_id = ? AND t.status IN ('In Review', 'Testing', 'Blocked') AND EXISTS (SELECT 1 FROM executions e WHERE e.task_id = t.id) ORDER BY t.number LIMIT 60`,
       )
       .all(projectId)

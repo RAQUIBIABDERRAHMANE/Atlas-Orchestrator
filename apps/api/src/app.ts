@@ -31,13 +31,17 @@ import { Live, LiveController } from './live.js';
 import { MetricsController, MetricsService } from './metrics.js';
 import { PlanProposals } from './plan-proposals.js';
 import { Planning, PlanningController } from './planning.js';
+import { Previews, PreviewsController } from './previews.js';
 import { Projects, ProjectsController } from './projects.js';
+import { RELEASE_REPOSITORY } from './release-source.js';
+import { RELEASE_SOURCE, type ReleaseSource, ReleasesController, ReleasesService } from './releases.js';
 import { Reviews, ReviewsController } from './reviews.js';
 import { Runs, RunsController } from './runs.js';
 import { SettingsController, SettingsService } from './settings.js';
 import { defaultPlaces, SKILL_PLACES, type SkillPlaces, Skills, SkillsController } from './skills.js';
 import { Slots } from './slots.js';
 import { Supervisor, SupervisorController } from './supervisor.js';
+import { UsageController, UsageService } from './usage.js';
 import { Updates } from './updates.js';
 import { defaultWorktrees, Workspaces, WorkspacesController, WORKTREES_DIR } from './workspaces.js';
 
@@ -64,12 +68,13 @@ export interface AppOptions {
   /** Used when the owner chose no folder in the settings. */
   worktrees?: string;
   skillPlaces?: SkillPlaces;
+  releases?: ReleaseSource;
   /** Closes this application and opens a new one. Without it, a restored copy waits for the next start. */
   restart?: () => void;
 }
 
 /** After `listen`, call `start(app)`: it resumes work this process now owns. */
-export async function createApp({ databaseFile, allowedPorts, quiet, claude = claudeCommand(), codex = codexCommand(), worktrees = process.env.ATLAS_WORKTREES_PATH ?? defaultWorktrees(), skillPlaces = defaultPlaces(), restart = () => {} }: AppOptions) {
+export async function createApp({ databaseFile, allowedPorts, quiet, claude = claudeCommand(), codex = codexCommand(), worktrees = process.env.ATLAS_WORKTREES_PATH ?? defaultWorktrees(), skillPlaces = defaultPlaces(), releases = { repository: RELEASE_REPOSITORY }, restart = () => {} }: AppOptions) {
   applyRestore(databaseFile);
   const db = new Database(databaseFile);
   // An empty folder of its own, so Claude Code never starts inside a project.
@@ -77,7 +82,7 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
   const app = await NestFactory.create<NestExpressApplication>(
     {
       module: AppModule,
-      controllers: [HealthController, AttachmentsController, IntegrationsController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController, BackupsController, ExportsController, SkillsController],
+      controllers: [HealthController, PreviewsController, UsageController, ReleasesController, AttachmentsController, IntegrationsController, ProjectsController, SettingsController, AuditController, RunsController, ChatController, DocumentsController, PlanningController, AgentsController, ExecutionsController, WorkspacesController, LiveController, ChecksController, ReviewsController, SupervisorController, MetricsController, CommandsController, AutopilotController, BackupsController, ExportsController, SkillsController],
       providers: [
         { provide: Database, useValue: db },
         { provide: Claude, useValue: new Claude(claude, cwd) },
@@ -86,9 +91,10 @@ export async function createApp({ databaseFile, allowedPorts, quiet, claude = cl
         { provide: WORKTREES_DIR, useValue: worktrees },
         { provide: ATLAS_PORTS, useValue: allowedPorts },
         { provide: SKILL_PLACES, useValue: skillPlaces },
+        { provide: RELEASE_SOURCE, useValue: releases },
         { provide: DATABASE_FILE, useValue: databaseFile },
         { provide: RESTART, useValue: restart },
-        Audit, Attachments, Slots, Live, Updates, Checks, Commands, Combined, Integrations, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService, Backups, Exports, Skills,
+        Audit, UsageService, ReleasesService, Attachments, Slots, Live, Updates, Checks, Previews, Commands, Combined, Integrations, Conflicts, Autopilot, Reviews, Supervisor, Agents, Workspaces, Executions, Projects, SettingsService, ProjectContext, Runs, Chat, Documents, Planning, PlanProposals, MetricsService, Backups, Exports, Skills,
       ],
     },
     { bodyParser: false, ...(quiet && { logger: false as const }) },
@@ -117,5 +123,6 @@ export async function start(app: NestExpressApplication) {
   await app.get(Checks).start();
   await app.get(Executions).start();
   app.get(Autopilot).start();
+  app.get(ReleasesService).start();
   app.get(Slots).open();
 }

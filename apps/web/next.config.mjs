@@ -10,6 +10,8 @@ export default {
   poweredByHeader: false,
   // The smoke test builds elsewhere, so it never disturbs a running Atlas.
   distDir: process.env.ATLAS_DIST_DIR ?? '.next',
+  // No page may show Atlas inside itself, not even the website of a project: a hidden button could be clicked.
+  headers: async () => [{ source: '/:path*', headers: [{ key: 'Content-Security-Policy', value: "frame-ancestors 'none'" }] }],
   redirects: async () => [
     { source: '/conversations', destination: '/projects', permanent: false },
     { source: '/projects/:id/tasks/board', destination: '/projects/:id/tasks', permanent: false },

@@ -1,4 +1,19 @@
 import { z } from 'zod';
+import { LANGUAGES } from './i18n.js';
+
+export * from './i18n.js';
+
+/** Of this Atlas. A test keeps it equal to the one of the packages. */
+export const VERSION = '0.1.1';
+export interface Releases {
+  version: string;
+  /** Null for a copy that is published nowhere. */
+  repository: string | null;
+  /** Only when it is newer than this one, and the owner wants to know. */
+  latest: { version: string; url: string } | null;
+  checkedAt: string | null;
+  error: string | null;
+}
 
 /** PRD Appendix A. */
 export const PROJECT_STATUSES = ['Idea', 'Discovery', 'Planning', 'Active', 'Paused', 'Completed', 'Archived'] as const;
@@ -34,6 +49,14 @@ export type ProjectCheck = z.output<typeof projectCheck>;
 /** Also for commands that Atlas proposes. */
 export const projectCheckSchema = projectCheck;
 
+/** How to show the website of a project. Without a command or a folder, Atlas looks by itself. */
+const projectPreview = z.strictObject({
+  command: z.union([z.literal('').transform(() => null), z.null(), commandLine.regex(/^[^%]*$/, 'Le signe % n’est pas accepté ici.')]),
+  folder: z.union([z.literal('').transform(() => null), z.null(), z.string().trim().max(300).regex(/^(?![\\/])(?!.*(^|[\\/])\.\.([\\/]|$))[^:*?"<>|\r\n]+$/, 'Indique un dossier du projet, par exemple « dist ».')]),
+  isolated: z.boolean().default(true),
+});
+export type ProjectPreview = z.output<typeof projectPreview>;
+
 const projectFields = {
   name: z.string().trim().min(1, 'Donne un nom au projet.').max(120),
   description: z.string().trim().max(5000),
@@ -42,6 +65,7 @@ const projectFields = {
   /** Null means the global setting applies. */
   protectedBranches: branches.nullable(),
   checks: z.array(projectCheck).max(6, '6 vérifications au maximum.').refine((c) => new Set(c.map((x) => x.name.toLowerCase())).size === c.length, 'Donne un nom différent à chaque vérification.'),
+  preview: projectPreview,
   /** Run once in each new working copy, before the agent starts. */
   setupCommand: z.union([z.literal('').transform(() => null), z.null(), commandLine.min(1)]),
 };
@@ -71,6 +95,7 @@ export interface Project {
   setupCommand: string | null;
   /** Commands that check the work of agents, run when the owner asks. */
   checks: ProjectCheck[];
+  preview: ProjectPreview;
   /** Atlas starts approved tasks by itself, checks their work and combines it. */
   autopilot: boolean;
   version: number;
@@ -117,6 +142,10 @@ const effortName = z.string().trim().regex(/^[a-z]{1,20}$/, 'Effort invalide.');
 const timeoutMinutes = z.number().int().min(1, 'Une minute au minimum.').max(480, '8 heures au maximum.');
 
 export const settingsSchema = z.strictObject({
+  /** Of the interface, and of what Atlas writes in it. An answer in the chat follows the language of the message. */
+  language: z.enum(LANGUAGES),
+  /** May Atlas ask GitHub for the latest version, once a day? Null until the owner answers: nothing is sent before. */
+  checkReleases: z.boolean().nullable(),
   assistantModel: modelName,
   assistantEffort: z.enum(ASSISTANT_EFFORTS),
   maxConcurrentSessions: z.number().int().min(1).max(8),
@@ -137,6 +166,8 @@ export const settingsSchema = z.strictObject({
 });
 export type Settings = z.output<typeof settingsSchema>;
 export const DEFAULT_SETTINGS: Settings = {
+  language: 'fr',
+  checkReleases: null,
   assistantModel: 'sonnet',
   assistantEffort: 'medium',
   maxConcurrentSessions: 2,
@@ -1181,6 +1212,23 @@ export interface ReviewState {
 const commitHash = z.string().regex(/^[0-9a-f]{40,64}$/);
 export const changesQuerySchema = z.object({ from: commitHash, to: commitHash });
 export const diffQuerySchema = z.object({ path: z.string().min(1).max(4000), ...changesQuerySchema.shape });
+export const startPreviewSchema = z.strictObject({ commit: commitHash });
+export interface PreviewState {
+  /** False when nothing in the project looks like a website, and nothing is written in its settings. */
+  possible: boolean;
+  /** Why it cannot start now. */
+  blocker: string | null;
+  /** Builds the website first; null when its files are ready to show. */
+  command: string | null;
+  isolated: boolean;
+  folder: string | null;
+  commit: string | null;
+  /** Where to look at it, while it is open. */
+  url: string | null;
+  /** The latest build of this commit. */
+  build: CheckRun | null;
+  problem: string | null;
+}
 export const runChecksSchema = z.strictObject({
   /** The commit shown on screen. */
   commit: commitHash,
@@ -1248,6 +1296,28 @@ export interface Metrics {
   metrics: Metric[];
 }
 export const metricsQuerySchema = z.object({ projectId: z.uuid().optional(), days: z.coerce.number().int().min(1).max(3650).optional() });
+/** Tokens, as the agents declare them. */
+export interface UsageTotal {
+  /** Read, what came from the cache included. */
+  input: number;
+  cached: number;
+  output: number;
+  sessions: number;
+  /** Sessions that declared nothing: stopped before the end, or older than this count. */
+  unknown: number;
+}
+export type UsageLine = UsageTotal & { id: string };
+/** An agent working on tasks, or Atlas itself (through Claude Code) for the chat, the documents and the plans. */
+export type UsageWho = Runner | 'atlas';
+export interface Usage {
+  /** Null for the whole history. */
+  since: string | null;
+  total: UsageTotal;
+  projects: (UsageLine & { name: string; archived: boolean })[];
+  agents: (UsageLine & { id: UsageWho })[];
+  /** YYYY-MM-DD on this PC, the last one first. */
+  days: UsageLine[];
+}
 export interface Signal {
   kind: 'check' | 'blocked' | 'review' | 'risk' | 'late' | 'uncertain';
   text: string;

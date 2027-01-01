@@ -98,7 +98,7 @@ export class Conflicts {
       if (!o.result) return true;
       if (o.result !== 'solved' || !hasChecks) return false;
       if (this.db.sql.prepare('SELECT 1 FROM combined_work WHERE task_id = ? AND commit_hash = ? AND removed_at IS NULL').get(o.task_id!, o.solution!)) return false;
-      return !this.db.sql.prepare("SELECT 1 FROM check_runs WHERE task_id = ? AND commit_hash = ? AND status NOT IN ('Queued', 'Running', 'Passed', 'Interrupted')").get(o.task_id!, o.solution!);
+      return !this.db.sql.prepare("SELECT 1 FROM check_runs WHERE preview = 0 AND task_id = ? AND commit_hash = ? AND status NOT IN ('Queued', 'Running', 'Passed', 'Interrupted')").get(o.task_id!, o.solution!);
     });
   }
 

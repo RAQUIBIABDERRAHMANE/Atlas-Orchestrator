@@ -1,10 +1,11 @@
 'use client';
-import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type SettingsDocument } from '@atlas/shared';
+import { ASSISTANT_EFFORTS, type AgentInfo, CLAUDE_MODELS, isRunner, type Language, LANGUAGE_NAMES, LANGUAGES, type SettingsDocument, t } from '@atlas/shared';
 import Link from 'next/link';
 import { Fragment, useState } from 'react';
 import { Backups } from '@/components/atlas/backups';
 import { DesktopPanel } from '@/components/atlas/desktop';
 import { FormMessage, useSave } from '@/components/atlas/project-form';
+import { ReleasePanel } from '@/components/atlas/releases';
 import { Loaded, PageHeader, Panel } from '@/components/atlas/ui';
 import { Button } from '@/components/base/buttons/button';
 import { Input } from '@/components/base/input/input';
@@ -13,11 +14,12 @@ import { Select, SelectItem } from '@/components/base/select/select';
 import { Switch } from '@/components/base/switch/switch';
 import { toast } from '@/components/base/toast/toast';
 import { EffortField, keepEffort, ModelField } from '@/components/atlas/runtime/options';
-import { api, useApi } from '@/lib/api';
+import { api, messageOf, useApi } from '@/lib/api';
 import { EFFORT, parseList } from '@/lib/labels';
 import { OVERVIEWS } from '@/lib/overviews';
 
 function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSaved: (s: SettingsDocument) => void }) {
+  const [loaded, setLoaded] = useState(settings.values);
   const [values, setValues] = useState(settings.values);
   const [branches, setBranches] = useState(settings.values.protectedBranches.join(', '));
   const save = useSave();
@@ -31,7 +33,12 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
       noValidate
       className="flex flex-col gap-6"
       onSubmit={save.submit(async () => {
-        onSaved(await api<SettingsDocument>('PATCH', '/settings', { version: settings.version, ...values, protectedBranches: parseList(branches) }));
+        // Only what was changed here: the rest of this page saves its own choices.
+        const now = { ...values, protectedBranches: parseList(branches) };
+        const mine = Object.fromEntries(Object.entries(now).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(loaded[k as keyof typeof loaded])));
+        const saved = await api<SettingsDocument>('PATCH', '/settings', { version: settings.version, ...mine });
+        setLoaded(saved.values);
+        onSaved(saved);
         toast('Réglages enregistrés', { status: 'success' });
       })}
     >
@@ -147,14 +154,51 @@ function SettingsForm({ settings, onSaved }: { settings: SettingsDocument; onSav
   );
 }
 
+/** Saved at once: the page is then drawn again in the new language. */
+function LanguagePanel({ settings }: { settings: SettingsDocument }) {
+  const [saving, setSaving] = useState(false);
+  const choose = async (language: Language) => {
+    if (language === settings.values.language) return;
+    setSaving(true);
+    try {
+      await api('PATCH', '/settings', { version: settings.version, language });
+      location.reload();
+    } catch (error) {
+      toast(messageOf(error), { status: 'error' });
+      setSaving(false);
+    }
+  };
+  return (
+    <Panel title={settings.values.language === 'fr' ? 'Langue · Language' : 'Language · Langue'}>
+      <div className="max-w-xl">
+        <Select
+          label={t('Langue d’Atlas')}
+          isDisabled={saving}
+          selectedKey={settings.values.language}
+          onSelectionChange={(k) => void choose(k as Language)}
+        >
+          {LANGUAGES.map((l) => (
+            <SelectItem key={l} id={l}>
+              {LANGUAGE_NAMES[l]}
+            </SelectItem>
+          ))}
+        </Select>
+        <p className="mt-2 text-body-2-regular text-text-secondary">{t('Ce qui est déjà écrit dans l’historique reste dans sa langue. Dans le chat, Atlas répond dans la langue de ton message.')}</p>
+      </div>
+    </Panel>
+  );
+}
+
 export default function SettingsPage() {
   const settings = useApi<SettingsDocument>('/settings');
   return (
     <>
       <PageHeader title="Réglages" />
-      <Loaded {...settings}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
+      <Loaded {...settings}>{(data) => <div className="mb-6"><LanguagePanel settings={data} /></div>}</Loaded>
+      <Loaded {...settings} error={undefined}>{(data) => <SettingsForm settings={data} onSaved={settings.setData} />}</Loaded>
       <div className="mt-6 flex flex-col gap-6">
         <DesktopPanel />
+        <ReleasePanel onChange={settings.reload} />
         <Backups />
         <Panel title="Tous les projets à la fois">
           <ul className="grid gap-x-6 sm:grid-cols-2">

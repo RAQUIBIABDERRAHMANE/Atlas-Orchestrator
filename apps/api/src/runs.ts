@@ -177,12 +177,19 @@ export class Runs implements OnModuleDestroy {
     const result = await this.claude.ask({ system, prompt, files, output: handler.output, model: run.modelRequested, effort: run.effortRequested, timeoutMs: handler.timeoutMs, signal });
     if (!result.ok) {
       this.finish(run.id, result.status, result.error, result.model);
+      this.used(run.id, result.usage);
       return;
     }
+    this.used(run.id, result.usage);
     this.db.transaction(() => {
       if (!this.finish(run.id, 'Completed', null, result.model)) return; // cancelled meanwhile
       handler.complete(run, result.output, new Date().toISOString());
     });
+  }
+
+  /** Kept whatever the outcome: a refused or cancelled answer was paid for too. */
+  private used(id: string, usage: Record<string, unknown> | null) {
+    if (usage) this.db.sql.prepare('UPDATE runs SET usage = ? WHERE id = ?').run(JSON.stringify(usage), id);
   }
 
   /** Only a running or queued run can end; the first outcome wins. */

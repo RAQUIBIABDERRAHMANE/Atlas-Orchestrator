@@ -3,7 +3,7 @@ import path from 'node:path';
 import { CLAUDE_MODELS, type Diagnostic } from '@atlas/shared';
 import { capture, childEnv, type Command } from '../processes.js';
 import { TOOLS } from './claude-guard.js';
-import { type Adapter, atLeast, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, userMessage, versionOf } from './types.js';
+import { type Adapter, atLeast, claudeUsage, CREDITS_HINT, list, LOGIN, needsCredits, obj, QUOTA, type Signal, str, userMessage, versionOf } from './types.js';
 
 /**
  * Claude Code 2.1.358 can add this one by itself, also in the middle of a session, whatever `--tools` says. It only
@@ -159,7 +159,7 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
             // Already told by the refusal itself.
             if (refusedCalls.has(str(c.tool_use_id))) return [];
             // The guard's refusals only show up as a failed tool result.
-            const refused = c.is_error === true ? /Refusé par (?:Atlas|le propriétaire) : [\s\S]*/.exec(text)?.[0] : undefined;
+            const refused = c.is_error === true ? /(?:Refusé par (?:Atlas|le propriétaire) |Refused by (?:Atlas|the owner)): [\s\S]*/.exec(text)?.[0] : undefined;
             return [refused ? { type: 'refusal', text: refused } : { type: 'event', event: c.is_error === true ? 'error' : 'output', text }];
           });
         }
@@ -168,13 +168,10 @@ export function claudeAdapter(cli: Command, atlasPorts: number[]): Adapter {
         const ok = e.is_error === false;
         const credits = !ok && needsCredits(e.api_error_code);
         const detail = credits ? CREDITS_HINT : str(e.result) || str(e.subtype);
-        // Claude Code counts what comes from its cache apart; Codex includes it.
-        const { input_tokens, output_tokens, cache_read_input_tokens: cached, cache_creation_input_tokens: stored } = obj(e.usage);
-        const number = (n: unknown) => (typeof n === 'number' ? n : 0);
-        const usage = { turns: e.num_turns ?? null, inputTokens: typeof input_tokens === 'number' ? input_tokens + number(cached) + number(stored) : null, cachedTokens: cached ?? null, outputTokens: output_tokens ?? null, durationMs: e.duration_ms ?? null };
+        const usage = claudeUsage(e);
         return [
           ...(!ok && !credits && (quotaUntil || QUOTA.test(detail)) ? [{ type: 'quota' as const, until: quotaUntil, text: detail }] : []),
-          { type: 'end', ok, summary: ok ? detail : null, usage, error: ok ? null : LOGIN.test(detail) ? 'Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis relance.' : detail || 'Claude Code a signalé une erreur.' },
+          { type: 'end', ok, summary: ok ? detail : null, usage, error: ok ? null : LOGIN.test(detail) ? 'Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis relance.' : detail || 'Claude Code a signalé une erreur.', hopeless: credits || LOGIN.test(detail) },
         ];
       };
     },

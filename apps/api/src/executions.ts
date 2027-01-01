@@ -750,7 +750,7 @@ export class Executions implements OnModuleDestroy {
     if (s.stopped === 'cancel') return { status: 'Cancelled', error: String(signal.reason) };
     if (s.stopped === 'timeout') return { status: 'Timed Out', error: `Pas terminé après ${count(r.timeout_minutes as number, 'minute', 'minutes')}.` };
     if (s.stopped === 'unsafe') return { status: 'Failed', error: s.unsafe };
-    if (s.end && !s.end.ok) return { status: 'Failed', error: redactLog(s.end.error ?? '').slice(0, 1000), retryable: !s.quota && !/connecté|crédits d’usage/.test(s.end.error ?? '') };
+    if (s.end && !s.end.ok) return { status: 'Failed', error: redactLog(s.end.error ?? '').slice(0, 1000), retryable: !s.quota && !s.end.hopeless };
     if (s.end && s.exitCode === 0) return { status: 'Completed', error: null };
     if (s.end) return { status: 'Unknown', error: `${name} a annoncé la fin, puis s’est arrêté avec le code ${s.exitCode}.` };
     if (s.exitCode === 0) return { status: 'Unknown', error: `${name} s’est terminé sans signal de fin.` };
@@ -833,7 +833,7 @@ ${conflict ? `- Le dossier contient déjà les deux travaux. Ta seule mission : 
 
   /** Output of the project's own checks: data, since the agent's code wrote it. */
   private failedChecks(taskId: string, workspaceId: string): string {
-    const rows = this.db.sql.prepare("SELECT * FROM check_runs WHERE rowid IN (SELECT max(rowid) FROM check_runs WHERE task_id = ? AND workspace_id = ? GROUP BY name) AND status IN ('Failed', 'Timed Out') ORDER BY rowid LIMIT 6").all(taskId, workspaceId) as Row[];
+    const rows = this.db.sql.prepare("SELECT * FROM check_runs WHERE rowid IN (SELECT max(rowid) FROM check_runs WHERE preview = 0 AND task_id = ? AND workspace_id = ? GROUP BY name) AND status IN ('Failed', 'Timed Out') ORDER BY rowid LIMIT 6").all(taskId, workspaceId) as Row[];
     return rows.map((c) => `« ${c.name} » (${c.command}) sur le commit ${String(c.commit_hash).slice(0, 8)} : ${c.error}\nFin de sa sortie :\n${String(c.output).slice(-3000)}`).join('\n\n');
   }
 

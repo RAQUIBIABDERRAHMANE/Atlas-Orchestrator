@@ -211,7 +211,7 @@ export class Autopilot implements OnModuleDestroy {
     if (stopped) return this.tell(project, task, e, `est terminée, mais la vérification « ${stopped.name} » n’a pas été faite. ${stopped.error ?? ''} Relance-la ou décide toi-même.`);
     if (runs.every((r) => r?.status === 'Passed') && alone) return this.tell(project, task, e, 'ne contredit plus ta branche, et les vérifications passent. Relis ce qui a été gardé, puis décide.');
     if (runs.every((r) => r?.status === 'Passed')) return this.told(project, task, e, await this.combine(project, task, commit));
-    const batches = this.db.sql.prepare('SELECT count(DISTINCT batch) AS n FROM check_runs WHERE task_id = ? AND commit_hash = ?').get(task.id, commit)!.n as number;
+    const batches = this.db.sql.prepare('SELECT count(DISTINCT batch) AS n FROM check_runs WHERE preview = 0 AND task_id = ? AND commit_hash = ?').get(task.id, commit)!.n as number;
     if (batches >= MAX_BATCHES) return this.tell(project, task, e, 'est terminée, mais ses vérifications ont été coupées plusieurs fois. Relance-les ou décide toi-même.');
     if (this.paused(project.id) || this.waits(task.id)) return;
     await this.attempt(project, task, async () => void (await this.checks.run(task.id, { commit }, 'atlas')));

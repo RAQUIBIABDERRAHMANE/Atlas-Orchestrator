@@ -35,6 +35,7 @@ const toProject = (r: Row): Project => ({
   protectedBranches: r.protected_branches ? JSON.parse(r.protected_branches as string) : null,
   setupCommand: r.setup_command as string | null,
   checks: JSON.parse(r.checks as string),
+  preview: r.preview ? JSON.parse(r.preview as string) : { command: null, folder: null, isolated: true },
   autopilot: r.autopilot === 1,
   version: r.version as number,
   createdAt: r.created_at as string,
@@ -42,7 +43,7 @@ const toProject = (r: Row): Project => ({
   archivedAt: r.archived_at as string | null,
 });
 
-const audited = (p: Pick<Project, 'name' | 'description' | 'status' | 'repositoryPath' | 'protectedBranches' | 'setupCommand' | 'checks'>) => ({
+const audited = (p: Pick<Project, 'name' | 'description' | 'status' | 'repositoryPath' | 'protectedBranches' | 'setupCommand' | 'checks' | 'preview'>) => ({
   name: p.name,
   description: p.description,
   status: p.status,
@@ -50,6 +51,9 @@ const audited = (p: Pick<Project, 'name' | 'description' | 'status' | 'repositor
   protectedBranches: p.protectedBranches,
   setupCommand: p.setupCommand,
   checks: p.checks.map((c) => `${c.name} : ${c.command}${c.isolated ? '' : ' (sans isolation)'}`),
+  previewCommand: p.preview.command,
+  previewFolder: p.preview.folder,
+  previewIsolated: p.preview.isolated,
 });
 
 @Injectable()
@@ -102,8 +106,8 @@ export class Projects {
       if (!diff) return current;
       const now = new Date().toISOString();
       this.db.sql
-        .prepare('UPDATE projects SET name = ?, description = ?, status = ?, repository_path = ?, protected_branches = ?, setup_command = ?, checks = ?, version = version + 1, updated_at = ? WHERE id = ?')
-        .run(next.name, next.description, next.status, next.repositoryPath, next.protectedBranches && JSON.stringify(next.protectedBranches), next.setupCommand, JSON.stringify(next.checks), now, id);
+        .prepare('UPDATE projects SET name = ?, description = ?, status = ?, repository_path = ?, protected_branches = ?, setup_command = ?, checks = ?, preview = ?, version = version + 1, updated_at = ? WHERE id = ?')
+        .run(next.name, next.description, next.status, next.repositoryPath, next.protectedBranches && JSON.stringify(next.protectedBranches), next.setupCommand, JSON.stringify(next.checks), JSON.stringify(next.preview), now, id);
       this.audit.record({ action: 'project.updated', objectType: 'project', objectId: id, objectLabel: next.name, projectId: id, ...diff }, now);
       return this.get(id);
     });

@@ -1,5 +1,5 @@
 'use client';
-import type { AllowedCommand, Project } from '@atlas/shared';
+import { type AllowedCommand, type Project, t } from '@atlas/shared';
 import { useState } from 'react';
 import { ExportPanel } from '@/components/atlas/backups';
 import { useProject } from '@/components/atlas/project-context';
@@ -22,13 +22,14 @@ function EditForm({ project, onSaved }: { project: Project; onSaved: (p: Project
   const [branches, setBranches] = useState((project.protectedBranches ?? []).join(', '));
   const [setupCommand, setSetup] = useState(project.setupCommand ?? '');
   const [checks, setChecks] = useState(project.checks);
+  const [preview, setPreview] = useState(project.preview);
   const save = useSave();
   return (
     <form
       noValidate
       className="flex max-w-xl flex-col gap-4"
       onSubmit={save.submit(async () => {
-        const saved = await api<Project>('PATCH', `/projects/${project.id}`, { version, ...values, setupCommand, checks, protectedBranches: ownBranches ? parseList(branches) : null });
+        const saved = await api<Project>('PATCH', `/projects/${project.id}`, { version, ...values, setupCommand, checks, preview, protectedBranches: ownBranches ? parseList(branches) : null });
         setVersion(saved.version);
         onSaved(saved);
         toast('Projet enregistré', { status: 'success' });
@@ -67,6 +68,16 @@ function EditForm({ project, onSaved }: { project: Project; onSaved: (p: Project
             Ajouter une vérification
           </Button>
         )}
+      </fieldset>
+      <fieldset className="flex flex-col gap-3">
+        <legend className="text-body-medium">{t('Aperçu du site')}</legend>
+        <p className="text-caption-1-medium text-text-secondary">{t('Pour voir, pendant la relecture, le site fait par un agent. Laisse vide : Atlas trouve tout seul dans la plupart des projets.')}</p>
+        <Input label={t('Commande de construction')} placeholder="npm run build" inputDir="ltr" value={preview.command ?? ''} onChange={(command) => { save.clear('preview'); setPreview({ ...preview, command }); }} />
+        <Input label={t('Dossier du site')} placeholder="dist" hint={t('Celui qui contient index.html une fois le site construit.')} inputDir="ltr" value={preview.folder ?? ''} onChange={(folder) => { save.clear('preview'); setPreview({ ...preview, folder }); }} />
+        <Checkbox isSelected={!preview.isolated} onChange={(on) => setPreview({ ...preview, isolated: !on })}>
+          {t('Sans isolation : la construction tourne avec tes droits et Internet')}
+        </Checkbox>
+        {save.fields.preview && <p role="alert" className="text-caption-1-medium text-text-error-primary">{save.fields.preview}</p>}
       </fieldset>
       <Switch isSelected={ownBranches} onChange={setOwnBranches}>
         Branches protégées propres à ce projet

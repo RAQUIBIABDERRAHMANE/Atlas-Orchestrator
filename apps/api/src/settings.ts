@@ -1,5 +1,5 @@
 import { Body, ConflictException, Controller, Get, Inject, Injectable, Patch } from '@nestjs/common';
-import { DEFAULT_SETTINGS, type SettingsDocument, settingsSchema, updateSettingsSchema } from '@atlas/shared';
+import { DEFAULT_SETTINGS, setLanguage, type SettingsDocument, settingsSchema, updateSettingsSchema } from '@atlas/shared';
 import type { z } from 'zod';
 import { Audit, changes } from './audit.js';
 import { Database } from './database.js';
@@ -10,7 +10,9 @@ export class SettingsService {
   constructor(
     @Inject(Database) private readonly db: Database,
     @Inject(Audit) private readonly audit: Audit,
-  ) {}
+  ) {
+    setLanguage(this.get().values.language);
+  }
 
   get(): SettingsDocument {
     const row = this.db.sql.prepare('SELECT * FROM settings WHERE id = 1').get();
@@ -21,7 +23,7 @@ export class SettingsService {
   }
 
   update({ version, ...patch }: z.output<typeof updateSettingsSchema>): SettingsDocument {
-    return this.db.transaction(() => {
+    const saved = this.db.transaction(() => {
       const current = this.get();
       if (current.version !== version) throw new ConflictException('Les réglages ont été modifiés entre-temps. Recharge la page pour voir la dernière version.');
       const next = { ...current.values, ...patch };
@@ -34,6 +36,8 @@ export class SettingsService {
       this.audit.record({ action: 'settings.updated', objectType: 'settings', objectId: 'global', objectLabel: 'Réglages', projectId: null, ...diff }, now);
       return this.get();
     });
+    setLanguage(saved.values.language);
+    return saved;
   }
 }
 

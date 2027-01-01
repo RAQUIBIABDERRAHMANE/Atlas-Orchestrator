@@ -155,7 +155,7 @@ export function codexAdapter(cli: Command): Adapter {
           const detail = str(obj(e.error).message);
           return [
             ...(QUOTA.test(detail) ? [{ type: 'quota' as const, until: retryAt(detail), text: detail }] : []),
-            { type: 'end', ok: false, summary: null, usage: null, error: LOGIN.test(detail) ? 'Codex n’est pas connecté. Lance « codex login » dans un terminal, puis relance.' : detail || 'Codex a signalé une erreur.' },
+            { type: 'end', ok: false, summary: null, usage: null, error: LOGIN.test(detail) ? 'Codex n’est pas connecté. Lance « codex login » dans un terminal, puis relance.' : detail || 'Codex a signalé une erreur.', hopeless: LOGIN.test(detail) },
           ];
         }
         return [];

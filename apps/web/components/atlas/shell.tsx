@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { type ComponentType, type ReactNode, useEffect, useState } from 'react';
 import { I18nProvider } from 'react-aria-components';
 import { applyThemeWithTransition, useThemeMode } from '@/components/application/theme/theme-toggle';
+import { locale } from '@atlas/shared';
 import { Button } from '@/components/base/buttons/button';
 import { Glide } from '@/components/atlas/glide';
 import { Logo } from '@/components/atlas/logo';
@@ -52,7 +53,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // The island of the Windows application is only itself, on nothing.
   if (pathname === '/island') {
     return (
-      <I18nProvider locale="fr-FR">
+      <I18nProvider locale={locale()}>
         <MotionConfig reducedMotion="user">{children}</MotionConfig>
       </I18nProvider>
     );
@@ -61,7 +62,7 @@ export function Shell({ children }: { children: ReactNode }) {
   // The board and the chat use the whole screen. Text stays in lines short enough to read.
   const wide = /^\/projects\/[^/]+\/(tasks|chat)$/.test(pathname);
   return (
-    <I18nProvider locale="fr-FR">
+    <I18nProvider locale={locale()}>
       <MotionConfig reducedMotion="user">
       <a href="#content" className="sr-only focus:not-sr-only focus:fixed focus:start-3 focus:top-3 focus:z-50 focus:rounded-md focus:bg-background-primary-default focus:px-3 focus:py-2 focus:text-body-medium">
         Aller au contenu

@@ -155,4 +155,4 @@ const output = ask.includes('FORME')
         recapDocuments: ask.includes('RECAP') ? ['architecture', 'prd'] : [],
         suggestedDocument: ask.includes('RECAP') ? 'none' : ask.includes('PRD') ? 'prd' : ask.includes('TACHES') ? 'plan' : 'none',
       };
-emit({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: output });
+emit({ type: 'result', subtype: 'success', is_error: false, result: '', structured_output: output, num_turns: 1, usage: { input_tokens: 100, cache_read_input_tokens: 900, output_tokens: 50 } });

@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { RunStatus } from '@atlas/shared';
 import { asCommand, childEnv, type Command, killTree } from './processes.js';
 import { ADDED } from './adapters/claude.js';
-import { type Block, CREDITS_HINT, needsCredits, userMessage } from './adapters/types.js';
+import { type Block, claudeUsage, CREDITS_HINT, needsCredits, userMessage } from './adapters/types.js';
 import { redact } from './redact.js';
 
 export function claudeCommand(file = process.env.ATLAS_CLAUDE_PATH): Command {
@@ -25,7 +25,8 @@ export interface ClaudeRequest<T extends z.ZodType> {
   timeoutMs: number;
   signal: AbortSignal;
 }
-export type ClaudeResult<T> = { ok: true; output: T; model: string | null } | { ok: false; status: Exclude<RunStatus, 'Queued' | 'Running' | 'Completed'>; error: string; model: string | null };
+/** `usage` is what Claude Code declared, also for an answer that failed. */
+export type ClaudeResult<T> = { ok: true; output: T; model: string | null; usage: Record<string, unknown> | null } | { ok: false; status: Exclude<RunStatus, 'Queued' | 'Running' | 'Completed'>; error: string; model: string | null; usage: Record<string, unknown> | null };
 
 const MAX_OUTPUT = 20_000_000;
 const LOGIN_HINT = 'Claude Code n’est pas connecté. Lance « claude » dans un terminal, connecte-toi, puis réessaie.';
@@ -63,7 +64,7 @@ export class Claude {
         request.signal.removeEventListener('abort', onAbort);
         resolve(value);
       };
-      const fail = (status: Exclude<RunStatus, 'Queued' | 'Running' | 'Completed'>, error: string) => finish({ ok: false, status, error: redact(error).slice(0, 1000), model });
+      const fail = (status: Exclude<RunStatus, 'Queued' | 'Running' | 'Completed'>, error: string) => finish({ ok: false, status, error: redact(error).slice(0, 1000), model, usage: result ? claudeUsage(result) : null });
       const stop = (status: 'Cancelled' | 'Timed Out' | 'Failed', error: string) => {
         stopped ??= { status, error };
         killTree(child.pid);
@@ -114,7 +115,7 @@ export class Claude {
         if (result.is_error !== false) return fail('Failed', error || 'Claude Code a signalé une erreur.');
         const parsed = request.output.safeParse(result.structured_output);
         if (!parsed.success) return fail('Failed', 'La réponse de Claude Code n’a pas la forme attendue. Réessaie.');
-        finish({ ok: true, output: parsed.data, model });
+        finish({ ok: true, output: parsed.data, model, usage: claudeUsage(result) });
       });
     });
   }

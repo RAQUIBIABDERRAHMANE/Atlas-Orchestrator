@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { Body, ConflictException, Controller, HttpCode, HttpException, Inject, Injectable, Logger, NotFoundException, type OnModuleDestroy, Param, ParseUUIDPipe, Post } from '@nestjs/common';
-import { type CheckRun, type CheckStatus, type Diagnostic, type Project, runChecksSchema, type Task } from '@atlas/shared';
+import { type CheckRun, type CheckStatus, type Diagnostic, type Project, type ProjectCheck, runChecksSchema, t, type Task } from '@atlas/shared';
 import type { z } from 'zod';
 import { Audit } from './audit.js';
 import { Database } from './database.js';
@@ -47,6 +47,7 @@ export class Checks implements OnModuleDestroy {
   private readonly live = new Map<string, { abort: AbortController; done: Promise<void> }>();
   private open = false;
   private pumping = false;
+  private readonly onPreviewEnd: ((taskId: string, run: CheckRun) => void)[] = [];
   /** Shorter in tests. */
   minuteMs = 60_000;
 
@@ -100,7 +101,7 @@ export class Checks implements OnModuleDestroy {
 
   /** Latest run of each check on this commit. A run of another command under the same name does not count. */
   latest(taskId: string, commit: string, project: Project): (CheckRun | null)[] {
-    const get = this.db.sql.prepare('SELECT * FROM check_runs WHERE task_id = ? AND commit_hash = ? AND name = ? AND command = ? AND isolated = ? ORDER BY rowid DESC LIMIT 1');
+    const get = this.db.sql.prepare('SELECT * FROM check_runs WHERE preview = 0 AND task_id = ? AND commit_hash = ? AND name = ? AND command = ? AND isolated = ? ORDER BY rowid DESC LIMIT 1');
     return project.checks.map((c) => {
       const row = get.get(taskId, commit, c.name, c.command, c.isolated ? 1 : 0) as Row | undefined;
       return row ? toCheckRun(row) : null;
@@ -109,9 +110,13 @@ export class Checks implements OnModuleDestroy {
 
   /** Why checks cannot start now; null when they can. */
   blocker(task: Task, project: Project): string | null {
+    if (project.status !== 'Archived' && !project.checks.length) return 'Aucune vérification n’est écrite dans les réglages du projet.';
+    return this.unavailable(task, project);
+  }
+  /** Why no command can run on this work now, a check or the build of a preview. */
+  unavailable(task: Task, project: Project): string | null {
     const w = this.workspaces.ofTask(task.id);
     if (project.status === 'Archived') return 'Ce projet est archivé.';
-    if (!project.checks.length) return 'Aucune vérification n’est écrite dans les réglages du projet.';
     if (!w || !existsSync(w.path)) return 'Cette tâche n’a pas de copie de travail où lancer les vérifications.';
     if (task.status === 'Done' || task.status === 'Cancelled') return 'Cette tâche est fermée.';
     if (this.db.sql.prepare('SELECT 1 FROM executions WHERE task_id = ? AND ended_at IS NULL').get(task.id)) return 'Un agent travaille sur cette tâche, ou va commencer.';
@@ -120,23 +125,42 @@ export class Checks implements OnModuleDestroy {
     return null;
   }
 
-  async run(taskId: string, { commit, name }: z.output<typeof runChecksSchema>, actor: 'owner' | 'atlas' = 'owner'): Promise<CheckRun[]> {
+  run(taskId: string, { commit, name }: z.output<typeof runChecksSchema>, actor: 'owner' | 'atlas' = 'owner'): Promise<CheckRun[]> {
+    return this.begin(taskId, commit, actor, false, (task, project) => this.blocker(task, project), (project) => project.checks.filter((c) => !name || c.name === name));
+  }
+
+  /** The website of the project, built to be looked at. It uses the same isolation, the same places and the same limits. */
+  buildPreview(taskId: string, commit: string, command: string, isolated: boolean) {
+    return this.begin(taskId, commit, 'owner', true, (task, project) => this.unavailable(task, project), () => [{ name: t('Aperçu du site'), command, isolated }]);
+  }
+  latestPreview(taskId: string, commit: string, command: string, isolated: boolean): CheckRun | null {
+    const row = this.db.sql.prepare('SELECT * FROM check_runs WHERE preview = 1 AND task_id = ? AND commit_hash = ? AND command = ? AND isolated = ? ORDER BY rowid DESC LIMIT 1').get(taskId, commit, command, isolated ? 1 : 0) as Row | undefined;
+    return row ? toCheckRun(row) : null;
+  }
+  onPreview(tell: (taskId: string, run: CheckRun) => void) {
+    this.onPreviewEnd.push(tell);
+  }
+  stopPreview(taskId: string) {
+    if (this.db.sql.prepare('SELECT 1 FROM check_runs WHERE task_id = ? AND preview = 1 AND ended_at IS NULL').get(taskId)) this.stop(taskId);
+  }
+
+  private async begin(taskId: string, commit: string, actor: 'owner' | 'atlas', preview: boolean, blocker: (task: Task, project: Project) => string | null, choose: (project: Project) => ProjectCheck[]): Promise<CheckRun[]> {
     const refuse = (reason: string | null) => {
       if (reason) throw new ConflictException(reason);
     };
     const seen = this.find(taskId);
-    refuse(this.blocker(seen.task, seen.project));
+    refuse(blocker(seen.task, seen.project));
     const w = this.workspaces.ofTask(taskId)!;
     refuse(await this.unclean(w, commit));
     const batch = randomUUID();
     this.db.transaction(() => {
       const { task, project } = this.find(taskId);
-      refuse(this.blocker(task, project));
-      const chosen = project.checks.filter((c) => !name || c.name === name);
+      refuse(blocker(task, project));
+      const chosen = choose(project);
       if (!chosen.length) throw new NotFoundException('Cette vérification n’existe plus dans les réglages du projet.');
       const now = new Date().toISOString();
-      const insert = this.db.sql.prepare('INSERT INTO check_runs (id, batch, project_id, task_id, workspace_id, commit_hash, name, command, isolated, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
-      for (const c of chosen) insert.run(randomUUID(), batch, project.id, task.id, w.id, commit, c.name, c.command, c.isolated ? 1 : 0, now);
+      const insert = this.db.sql.prepare('INSERT INTO check_runs (id, batch, project_id, task_id, workspace_id, commit_hash, name, command, isolated, preview, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)');
+      for (const c of chosen) insert.run(randomUUID(), batch, project.id, task.id, w.id, commit, c.name, c.command, c.isolated ? 1 : 0, preview ? 1 : 0, now);
       const names = chosen.map((c) => `${c.name}${c.isolated ? '' : ' (sans isolation)'}`);
       this.audit.record({ actor, action: 'check.started', objectType: 'check', objectId: batch, objectLabel: label(task), projectId: project.id, before: null, after: { checks: names, commit } }, now);
     });
@@ -146,7 +170,7 @@ export class Checks implements OnModuleDestroy {
   }
 
   /** A result is only worth something for the exact files of the commit. */
-  private async unclean(w: WorkspaceRow, commit: string): Promise<string | null> {
+  async unclean(w: WorkspaceRow, commit: string): Promise<string | null> {
     try {
       const now = await checkout(placeOf(w));
       if (now.branch !== w.branch) return `La copie de travail n’est plus sur la branche ${w.branch}.`;
@@ -234,7 +258,12 @@ export class Checks implements OnModuleDestroy {
     return { ...result, status: code === 0 ? 'Passed' : 'Failed', error: code === 0 ? null : `Terminée avec le code ${code}.` };
   }
 
-  private end(id: string, { status, exitCode = null, output = '', error = null, notices = [] }: Result) {
+  private end(id: string, result: Result) {
+    this.conclude(id, result);
+    const r = this.db.sql.isOpen && (this.db.sql.prepare('SELECT * FROM check_runs WHERE id = ?').get(id) as Row);
+    if (r && r.preview === 1) for (const tell of this.onPreviewEnd) tell(r.task_id as string, toCheckRun(r));
+  }
+  private conclude(id: string, { status, exitCode = null, output = '', error = null, notices = [] }: Result) {
     if (!this.db.sql.isOpen) return;
     this.db.transaction(() => {
       const r = this.db.sql.prepare('SELECT * FROM check_runs WHERE id = ?').get(id) as Row;

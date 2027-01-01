@@ -9,7 +9,7 @@ export type Signal =
   /** The subscription limit is reached. */
   | { type: 'quota'; until: string | null; text: string }
   /** The CLI's own end signal. Without it, the outcome is unknown. */
-  | { type: 'end'; ok: boolean; summary: string | null; error: string | null; usage: Record<string, unknown> | null }
+  | { type: 'end'; ok: boolean; summary: string | null; error: string | null; usage: Record<string, unknown> | null; /** The same attempt would fail again: only the owner can change something. */ hopeless?: boolean }
   /** The agent wants to run a command and waits for an answer. */
   | { type: 'ask'; id: string; command: string; purpose: string; input: Record<string, unknown> }
   /** The agent no longer waits for this answer. */
@@ -82,5 +82,11 @@ export const list = (v: unknown) => (Array.isArray(v) ? v.map(obj) : []);
 export const LOGIN = /not logged in|\/login|codex login|authenticat|unauthorized|invalid api key|oauth|token (?:has )?expired/i;
 /** Claude Code reports a model that needs paid credits as a limit, with a reset date. The other models still work. */
 export const needsCredits = (code: unknown) => code === 'credits_required';
+/** Claude Code counts what comes from its cache apart; Codex includes it. Atlas always includes it. */
+export function claudeUsage(e: Record<string, unknown>) {
+  const { input_tokens, output_tokens, cache_read_input_tokens: cached, cache_creation_input_tokens: stored } = obj(e.usage);
+  const number = (n: unknown) => (typeof n === 'number' ? n : 0);
+  return { turns: e.num_turns ?? null, inputTokens: typeof input_tokens === 'number' ? input_tokens + number(cached) + number(stored) : null, cachedTokens: cached ?? null, outputTokens: output_tokens ?? null, durationMs: e.duration_ms ?? null };
+}
 export const CREDITS_HINT = 'Ce modèle demande des crédits d’usage, en plus de ton abonnement. Choisis un autre modèle, ou ajoute des crédits dans les réglages de claude.ai.';
 export const QUOTA = /usage limit|rate.?limit|quota|limit reached|hit your limit|too many requests/i;

@@ -8,6 +8,7 @@ import { useProject } from '@/components/atlas/project-context';
 import { ChecksPanel } from '@/components/atlas/review/checks';
 import { DecisionPanel } from '@/components/atlas/review/decision';
 import { Changes } from '@/components/atlas/review/diff';
+import { PreviewPanel } from '@/components/atlas/review/preview';
 import { ReviewHistory } from '@/components/atlas/review/history';
 import { canAsk, LaunchButton } from '@/components/atlas/runtime/launch';
 import { AttemptLog } from '@/components/atlas/runtime/log';
@@ -102,6 +103,7 @@ export function ReviewBody({ state: s, reload, onDecided, onLaunched }: { state:
             )}
           </Panel>
         )}
+        {s.workspace && s.task.status !== 'Done' && s.task.status !== 'Cancelled' && <PreviewPanel taskId={s.task.id} projectId={project.id} reload={reload} />}
         {s.solution && <SolutionPanel key={s.solution.commit} taskId={s.task.id} number={s.task.number} solution={s.solution} />}
         {s.commit ? <ChangesPanel key={s.commit} state={s} /> : !s.problem && s.attempts.length > 0 && <Panel title="Changements"><p className="text-body-regular text-text-secondary">L’agent n’a laissé aucun changement enregistré.</p></Panel>}
         <ChecksPanel state={s} projectId={project.id} reload={reload} />

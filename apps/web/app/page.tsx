@@ -4,6 +4,7 @@ import { Health, MilestoneSummary, ProjectProgress, useDashboard } from '@/compo
 import { AttentionPanel } from '@/components/atlas/attention';
 import { EventList } from '@/components/atlas/activity';
 import { ExecutionItems } from '@/components/atlas/runtime/list';
+import { ReleaseNotice } from '@/components/atlas/releases';
 import { Loaded, PageHeader, Panel } from '@/components/atlas/ui';
 import { ButtonLink } from '@/components/base/buttons/button';
 import { useApi } from '@/lib/api';
@@ -25,6 +26,7 @@ export default function Home() {
         <ButtonLink href="/metrics" variant="secondary" size="small">Mesures</ButtonLink>
       </PageHeader>
       <AttentionPanel className="mb-6" />
+      <ReleaseNotice className="mb-6" />
       {!!working.data?.executions.length && (
         <Panel title="Agents au travail" className="mb-6">
           <ExecutionItems executions={working.data.executions} />

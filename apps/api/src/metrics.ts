@@ -145,7 +145,7 @@ export class MetricsService {
     for (const t of open) {
       if (t.status === 'Blocked') signals.push({ kind: 'blocked', text: `Bloquée : ${t.blocked_reason}`, source: of(t) });
       // Only the latest result of each check, on the latest commit checked.
-      const checks = this.db.sql.prepare('SELECT name, status FROM check_runs c WHERE task_id = ?1 AND commit_hash = (SELECT commit_hash FROM check_runs WHERE task_id = ?1 ORDER BY rowid DESC LIMIT 1) AND rowid = (SELECT max(rowid) FROM check_runs x WHERE x.task_id = ?1 AND x.commit_hash = c.commit_hash AND x.name = c.name)').all(t.id!);
+      const checks = this.db.sql.prepare('SELECT name, status FROM check_runs c WHERE preview = 0 AND task_id = ?1 AND commit_hash = (SELECT commit_hash FROM check_runs WHERE preview = 0 AND task_id = ?1 ORDER BY rowid DESC LIMIT 1) AND rowid = (SELECT max(rowid) FROM check_runs x WHERE x.preview = 0 AND x.task_id = ?1 AND x.commit_hash = c.commit_hash AND x.name = c.name)').all(t.id!);
       const failed = checks.filter((c) => c.status === 'Failed' || c.status === 'Timed Out').map((c) => c.name);
       if (failed.length) signals.push({ kind: 'check', text: `Vérification en échec : ${failed.join(', ')}`, source: of(t) });
       const review = this.db.sql.prepare('SELECT result FROM reviews WHERE task_id = ? ORDER BY number DESC LIMIT 1').get(t.id!);

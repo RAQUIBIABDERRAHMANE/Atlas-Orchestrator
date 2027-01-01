@@ -1,11 +1,21 @@
 'use client';
-import { type ApiError, type Attachment, MAX_FILE_BYTES } from '@atlas/shared';
+import { type ApiError, type Attachment, language, MAX_FILE_BYTES } from '@atlas/shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 export class ApiFailure extends Error {
   constructor(message: string, readonly status: number, readonly fields: Record<string, string> = {}) {
     super(message);
   }
+}
+
+/** The island has no button to load itself again. Once a minute at most, in case the page cannot learn the language. */
+function followLanguage(res: Response) {
+  const now = res.headers.get('x-atlas-language');
+  if (!now || now === language() || location.pathname !== '/island') return;
+  const last = Number(sessionStorage.getItem('atlas:language'));
+  if (Date.now() - last < 60_000) return;
+  sessionStorage.setItem('atlas:language', String(Date.now()));
+  location.reload();
 }
 
 export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: string, body?: unknown): Promise<T> {
@@ -15,6 +25,7 @@ export async function api<T>(method: 'GET' | 'POST' | 'PATCH' | 'DELETE', path: 
   } catch {
     throw new ApiFailure('Atlas ne répond pas. Vérifie que le serveur est lancé.', 0);
   }
+  followLanguage(res);
   const data = await res.json().catch(() => null);
   if (res.ok) return data as T;
   const error = data as ApiError | null;

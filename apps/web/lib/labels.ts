@@ -1,5 +1,5 @@
 import type { Agent, Attention, CheckStatus, DocumentStatus, EventType, ExecutionStatus, ItemKind, ItemStatus, ProjectStatus, RepositoryState, ReviewResult, RunStatus, Signal, SkillSource, Task, TaskStatus, Verdict } from '@atlas/shared';
-import { AGENT_LABELS } from '@atlas/shared';
+import { AGENT_LABELS, dates } from '@atlas/shared';
 import type { ChipColor } from '@/components/base/badges/chip';
 
 export const STATUS: Record<ProjectStatus, { label: string; color: ChipColor }> = {
@@ -113,6 +113,8 @@ export { ACTIONS } from '@atlas/shared';
 export const SKILL_SOURCE: Record<SkillSource, string> = { pc: 'De ce PC', github: 'De GitHub', own: 'Écrite par toi' };
 
 export const FIELDS: Record<string, string> = {
+  language: 'Langue',
+  checkReleases: 'Prévenir des nouvelles versions',
   command: 'Commande',
   remembered: 'Pour tout le projet',
   note: 'Note',
@@ -156,6 +158,9 @@ export const FIELDS: Record<string, string> = {
   milestonesAdded: 'Jalons ajoutés',
   removedTasks: 'Tâches retirées',
   setupCommand: 'Commande de préparation',
+  previewCommand: 'Construction de l’aperçu',
+  previewFolder: 'Dossier de l’aperçu',
+  previewIsolated: 'Aperçu construit isolé',
   claudeModel: 'Modèle de Claude Code',
   claudeEffort: 'Effort de Claude Code',
   codexModel: 'Modèle de Codex',
@@ -211,7 +216,7 @@ export function formatValue(field: string, value: unknown): string {
   return text.length > 140 ? `${text.slice(0, 140)}…` : text;
 }
 
-const dateTime = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' });
+const dateTime = dates({ dateStyle: 'medium', timeStyle: 'short' });
 export const formatDate = (iso: string) => dateTime.format(new Date(iso));
 
 export const formatDuration = (ms: number) => {
@@ -228,7 +233,7 @@ export const formatSpan = (ms: number) => {
   return hours < 48 ? `${hours} h ${minutes % 60} min` : `${Math.floor(hours / 24)} j ${hours % 24} h`;
 };
 
-const day = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long' });
+const day = dates({ dateStyle: 'long' });
 /** For a YYYY-MM-DD date, which has no time zone. */
 export const formatDay = (date: string) => day.format(new Date(`${date}T00:00`));
 

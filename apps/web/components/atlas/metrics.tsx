@@ -3,6 +3,7 @@ import type { Metric, Metrics, MetricSource } from '@atlas/shared';
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { Loaded, Panel, TEXT_LINK } from '@/components/atlas/ui';
+import { UsagePanel } from '@/components/atlas/usage';
 import { Select, SelectItem } from '@/components/base/select/select';
 import { useApi } from '@/lib/api';
 import { formatSpan } from '@/lib/labels';
@@ -68,6 +69,7 @@ export function MetricsView({ projectId }: { projectId?: string }) {
         </Select>
         <p className="min-w-0 flex-1 basis-60 text-body-regular text-text-secondary">Ouvre une ligne pour voir les tâches et les tentatives derrière chaque chiffre.</p>
       </div>
+      <UsagePanel projectId={projectId} query={String(query)} className="mb-4" />
       <Loaded data={metrics.data ?? shown} error={metrics.error} reload={metrics.reload}>
         {({ metrics: all }) => <div className="grid items-start gap-4 sm:grid-cols-2 lg:grid-cols-3">{all.map((m) => <Tile key={m.key} metric={m} />)}</div>}
       </Loaded>
